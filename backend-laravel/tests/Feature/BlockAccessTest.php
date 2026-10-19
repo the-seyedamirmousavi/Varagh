@@ -85,6 +85,29 @@ class BlockAccessTest extends TestCase
         $this->get("/v1/books/$bookId/content", $this->h($reader))->assertForbidden()->assertJsonPath('code', 'NOT_ENTITLED');
     }
 
+    public function test_revoking_takes_the_book_away_but_the_reader_can_buy_it_again(): void
+    {
+        $admin = $this->registerAdmin();
+        $reader = $this->register();
+        $title = self::unique('Rebuy');
+        $bookId = $this->publishedBook($admin, $title, 5000, self::samplePdf(3000), 0)['id'];
+        $this->buyThroughSandbox($reader, $bookId);
+        $this->get("/v1/books/$bookId/content", $this->h($reader))->assertOk();
+        $this->post('/admin/login', ['email' => $admin->email, 'password' => 'admin password 123']);
+
+        $this->get("/admin/users/{$reader->userId}")->assertOk()->assertSee('لغو تا دوباره بخرد');
+        $this->post("/admin/users/{$reader->userId}/revoke", ['bookId' => $bookId, 'reason' => 'pay again'])->assertSessionHas('ok');
+        $this->assertSame('REVOKED', Entitlement::where('user_id', $reader->userId)->where('book_id', $bookId)->value('status'));
+        $this->get("/v1/books/$bookId/content", $this->h($reader))->assertForbidden()->assertJsonPath('code', 'NOT_ENTITLED');
+        $access = $this->getJson("/v1/books/$bookId/access", $this->h($reader))->json();
+        $this->assertTrue($access['canPurchase'], 'unlike a block, a revoke lets the reader buy the book again');
+
+        $this->buyThroughSandbox($reader, $bookId); // pays again
+        $this->get("/v1/books/$bookId/content", $this->h($reader))->assertOk();
+        $this->assertSame('ACTIVE', Entitlement::where('user_id', $reader->userId)->where('book_id', $bookId)->value('status'));
+        $this->assertSame(2, DB::table('orders')->where('user_id', $reader->userId)->where('book_id', $bookId)->where('status', 'PAID')->count());
+    }
+
     public function test_only_admins_can_block_and_unknown_things_are_reported(): void
     {
         $admin = $this->registerAdmin();
