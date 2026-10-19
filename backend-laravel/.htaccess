@@ -1,0 +1,6 @@
+# If the host's web root is this folder (not public/), send everything into public/ so that .env, app/, vendor/
+# and storage/ are never reachable from the web. If the web root already is public/, this file is not used.
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+    RewriteRule ^(.*)$ public/$1 [L]
+</IfModule>

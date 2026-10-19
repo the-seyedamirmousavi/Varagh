@@ -1,0 +1,11 @@
+# Active with SPRING_PROFILES_ACTIVE=prod. Startup fails (see StartupGuard / JwtService) if a
+# production-unsafe setting is present: empty JWT secret, weak bcrypt, sandbox payments enabled.
+varagh:
+  payment:
+    sandbox:
+      enabled: false
+springdoc:
+  api-docs:
+    enabled: ${VARAGH_API_DOCS_ENABLED:false}
+  swagger-ui:
+    enabled: ${VARAGH_API_DOCS_ENABLED:false}
