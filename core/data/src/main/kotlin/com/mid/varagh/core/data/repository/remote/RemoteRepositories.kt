@@ -31,6 +31,9 @@ import com.mid.varagh.core.network.model.AuthResponseDto
 import com.mid.varagh.core.network.model.BookMetaDto
 import com.mid.varagh.core.network.model.FeedItemDto
 import com.mid.varagh.core.network.model.LoginRequest
+import com.mid.varagh.core.network.model.OidcSignInRequestDto
+import com.mid.varagh.core.network.model.PhoneRequestDto
+import com.mid.varagh.core.network.model.PhoneVerifyRequestDto
 import com.mid.varagh.core.network.model.PublicReaderDto
 import com.mid.varagh.core.network.model.RegisterRequest
 import kotlinx.coroutines.flow.Flow
@@ -119,6 +122,14 @@ class RemoteAuthRepository @Inject constructor(
         tokens.clear()
         sync.cancelAll()
     }
+
+    override suspend fun requestPhoneCode(phone: String) = apiCall { api.requestPhoneCode(PhoneRequestDto(phone.trim())) }
+
+    override suspend fun verifyPhoneCode(phone: String, code: String) =
+        signedIn(apiCall { api.verifyPhoneCode(PhoneVerifyRequestDto(phone.trim(), code.trim())) })
+
+    override suspend fun signInWithIdToken(provider: String, idToken: String, nonce: String?) =
+        signedIn(apiCall { api.oidcSignIn(OidcSignInRequestDto(provider, idToken, nonce)) })
 
     private suspend fun signedIn(response: AuthResponseDto) {
         tokens.save(AuthTokens(response.accessToken, response.refreshToken))

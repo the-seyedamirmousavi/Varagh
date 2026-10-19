@@ -4,6 +4,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.aspectRatio
@@ -15,6 +16,7 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -36,6 +38,9 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.mid.varagh.core.designsystem.reading.ReadingPalette
+import com.mid.varagh.feature.reader.annotations.AnnotationLayer
+import com.mid.varagh.feature.reader.annotations.AnnotationSession
+import com.mid.varagh.feature.reader.annotations.NoteRequest
 import com.mid.varagh.feature.reader.pdf.PdfDocument
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -60,6 +65,8 @@ internal fun PdfPage(
     aspectRatio: Float,
     palette: ReadingPalette,
     modifier: Modifier = Modifier,
+    /** Drawn above the page bitmap (annotations); null leaves the page exactly as before. */
+    overlay: (@Composable BoxScope.() -> Unit)? = null,
 ) {
     val label = stringResource(R.string.reader_page_description, index + 1, document.pageCount)
     val bitmap: ImageBitmap? by produceState(
@@ -85,6 +92,7 @@ internal fun PdfPage(
                 modifier = Modifier.fillMaxSize(),
             )
         }
+        overlay?.invoke(this)
     }
 }
 
@@ -100,9 +108,12 @@ internal fun VerticalReader(
     onPageChanged: (Int) -> Unit,
     onTap: () -> Unit,
     modifier: Modifier = Modifier,
+    annotations: AnnotationSession? = null,
+    onNote: (NoteRequest) -> Unit = {},
 ) {
     val listState = rememberLazyListState(initialFirstVisibleItemIndex = startPage)
     val zoom = rememberZoomState(allowVerticalPan = false, key = document)
+    SideEffect { zoom.singleFingerPanEnabled = annotations?.active != true }
     val scope = rememberCoroutineScope()
 
     // The page crossing the middle of the screen is the "current" page.
@@ -149,6 +160,7 @@ internal fun VerticalReader(
                     aspectRatio = state.pageSizes.aspectOf(index),
                     palette = palette,
                     modifier = Modifier.fillMaxWidth(),
+                    overlay = annotations?.let { session -> { AnnotationLayer(index, session, onNote) } },
                 )
             }
         }
@@ -171,10 +183,13 @@ internal fun PagedReader(
     onPageChanged: (Int) -> Unit,
     onTap: () -> Unit,
     modifier: Modifier = Modifier,
+    annotations: AnnotationSession? = null,
+    onNote: (NoteRequest) -> Unit = {},
 ) {
     val pagerState = rememberPagerState(initialPage = startPage) { document.pageCount }
     val scope = rememberCoroutineScope()
     val zoom = rememberZoomState(allowVerticalPan = true, key = pagerState.currentPage)
+    SideEffect { zoom.singleFingerPanEnabled = annotations?.active != true }
 
     LaunchedEffect(pagerState) {
         snapshotFlow { pagerState.settledPage }.distinctUntilChanged().collect(onPageChanged)
@@ -223,6 +238,7 @@ internal fun PagedReader(
                         aspectRatio = state.pageSizes.aspectOf(index),
                         palette = palette,
                         modifier = if (index == pagerState.currentPage) Modifier.zoomContent(zoom) else Modifier,
+                        overlay = annotations?.let { session -> { AnnotationLayer(index, session, onNote) } },
                     )
                 }
             }

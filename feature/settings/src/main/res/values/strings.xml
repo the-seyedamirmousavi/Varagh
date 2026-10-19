@@ -29,6 +29,4 @@
 
     <string name="settings_section_about">دربارهٔ ورق</string>
     <string name="settings_version">نسخه</string>
-    <string name="settings_privacy">حریم خصوصی</string>
-    <string name="settings_privacy_summary">فایل‌های PDF هیچ‌وقت از گوشی شما خارج نمی‌شوند.</string>
 </resources>

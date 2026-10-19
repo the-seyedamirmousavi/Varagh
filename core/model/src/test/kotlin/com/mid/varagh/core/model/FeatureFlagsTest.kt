@@ -15,16 +15,24 @@ class FeatureFlagsTest {
         assertFalse(flags.isPublicProfileEnabled)
         assertFalse(flags.isFollowEnabled)
         assertFalse(flags.isSyncEnabled)
+        assertFalse(flags.isStoreEnabled)
     }
 
     @Test
-    fun `remote build enables every server-only feature`() {
+    fun `remote build enables the store, and the account features follow the version switch`() {
         val flags = FeatureFlags(useRemoteBackend = true, apiBaseUrl = "https://x/", isDebugBuild = false)
-        assertTrue(flags.isSocialEnabled)
-        assertTrue(flags.isAuthEnabled)
-        assertTrue(flags.isPublicProfileEnabled)
-        assertTrue(flags.isFollowEnabled)
-        assertTrue(flags.isSyncEnabled)
+        assertTrue(flags.isStoreEnabled)
+        val accounts = FeatureFlags.ACCOUNTS_IN_THIS_VERSION
+        assertEquals(accounts, flags.isSocialEnabled)
+        assertEquals(accounts, flags.isAuthEnabled)
+        assertEquals(accounts, flags.isPublicProfileEnabled)
+        assertEquals(accounts, flags.isFollowEnabled)
+        assertEquals(accounts, flags.isSyncEnabled)
+    }
+
+    @Test
+    fun `this version has no accounts`() {
+        assertFalse(FeatureFlags.ACCOUNTS_IN_THIS_VERSION)
     }
 
     @Test

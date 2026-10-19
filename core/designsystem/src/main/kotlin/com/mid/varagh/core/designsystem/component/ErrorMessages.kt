@@ -13,5 +13,7 @@ fun errorMessageRes(error: Throwable?): Int = when (error) {
     is VaraghException.InvalidFile -> R.string.error_invalid_file
     is VaraghException.DifferentFile -> R.string.error_different_file
     is VaraghException.InvalidBackup -> R.string.error_invalid_backup
+    is VaraghException.ProtectedContent -> R.string.error_protected_content
+    is VaraghException.WriteAccessRequired -> R.string.error_write_access
     else -> R.string.error_generic
 }

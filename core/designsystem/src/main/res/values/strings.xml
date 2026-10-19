@@ -28,6 +28,8 @@
     <string name="error_file_unavailable">به فایل دسترسی نیست. ممکن است جابه‌جا یا حذف شده باشد.</string>
     <string name="error_invalid_file">این فایل یک PDF قابل خواندن نیست (شاید رمزدار یا خراب باشد).</string>
     <string name="error_different_file">این فایل با کتاب کتابخانه یکی نیست.</string>
+    <string name="error_protected_content">این کتاب از فروشگاه دریافت شده و فقط داخل برنامه قابل مطالعه است؛ امکان کپی یا خروجی گرفتن ندارد.</string>
+    <string name="error_write_access">برای ذخیرهٔ تغییرات روی خود فایل، دسترسی نوشتن لازم است.</string>
     <string name="error_invalid_backup">این فایل پشتیبان معتبر نیست.</string>
 
     <plurals name="pages_count">

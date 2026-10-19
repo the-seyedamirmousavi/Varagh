@@ -91,6 +91,10 @@ interface BookDao {
     @Query("UPDATE books SET file_uri = :fileUri WHERE id = :id")
     suspend fun updateFileUri(id: Long, fileUri: String)
 
+    /** After the book file was rewritten (annotations embedded): keeps duplicate detection and relinking correct. */
+    @Query("UPDATE books SET file_hash = :fileHash, page_count = :pageCount WHERE id = :id")
+    suspend fun updateFileContent(id: Long, fileHash: String, pageCount: Int)
+
     @Query("DELETE FROM books WHERE id = :id")
     suspend fun deleteById(id: Long)
 

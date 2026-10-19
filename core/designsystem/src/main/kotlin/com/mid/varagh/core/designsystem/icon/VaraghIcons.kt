@@ -3,6 +3,9 @@ package com.mid.varagh.core.designsystem.icon
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBackIos
 import androidx.compose.material.icons.automirrored.filled.MenuBook
+import androidx.compose.material.icons.automirrored.filled.StickyNote2
+import androidx.compose.material.icons.automirrored.filled.Undo
+import androidx.compose.material.icons.automirrored.outlined.Backspace
 import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.outlined.Login
@@ -16,7 +19,11 @@ import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.People
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Draw
+import androidx.compose.material.icons.filled.FormatUnderlined
+import androidx.compose.material.icons.filled.Highlight
 import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.Storefront
 import androidx.compose.material.icons.outlined.AutoStories
 import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.Bookmarks
@@ -43,7 +50,9 @@ import androidx.compose.material.icons.outlined.PhotoCamera
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material.icons.outlined.Brush
 import androidx.compose.material.icons.outlined.StarBorder
+import androidx.compose.material.icons.outlined.Storefront
 import androidx.compose.material.icons.outlined.Timer
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.outlined.Upload
@@ -51,6 +60,15 @@ import androidx.compose.material.icons.outlined.WbTwilight
 
 /** Central icon set so screens stay consistent. `AutoMirrored` icons flip in RTL. */
 object VaraghIcons {
+    val Store = Icons.Filled.Storefront
+    val StoreOutlined = Icons.Outlined.Storefront
+    val Annotate = Icons.Outlined.Brush
+    val ToolHighlight = Icons.Filled.Highlight
+    val ToolUnderline = Icons.Filled.FormatUnderlined
+    val ToolPen = Icons.Filled.Draw
+    val ToolNote = Icons.AutoMirrored.Filled.StickyNote2
+    val ToolEraser = Icons.AutoMirrored.Outlined.Backspace
+    val Undo = Icons.AutoMirrored.Filled.Undo
     val Library = Icons.AutoMirrored.Filled.MenuBook
     val LibraryOutlined = Icons.AutoMirrored.Outlined.MenuBook
     val History = Icons.Filled.History

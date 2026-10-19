@@ -37,6 +37,9 @@ class ZoomState(private val allowVerticalPan: Boolean) {
 
     val isZoomed: Boolean get() = scale > ZOOM_EPSILON
 
+    /** Off while the reader draws annotations: then one finger draws and only two fingers pan. */
+    var singleFingerPanEnabled: Boolean = true
+
     fun transform(zoom: Float, pan: Offset) {
         scale = (scale * zoom).coerceIn(MIN_SCALE, MAX_SCALE)
         offset = if (scale <= ZOOM_EPSILON) Offset.Zero else clamp(offset + pan)
@@ -99,7 +102,7 @@ fun Modifier.zoomGestures(
                     state.transform(event.calculateZoom(), event.calculatePan())
                     // Stop the list/pager from scrolling while pinching.
                     event.changes.forEach { it.consume() }
-                } else if (pressed == 1 && state.isZoomed) {
+                } else if (pressed == 1 && state.isZoomed && state.singleFingerPanEnabled) {
                     state.transform(1f, event.calculatePan())
                 }
             } while (event.changes.any { it.pressed })

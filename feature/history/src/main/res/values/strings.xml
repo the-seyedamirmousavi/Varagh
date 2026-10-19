@@ -20,6 +20,8 @@
 
     <string name="detail_title">جزئیات کتاب</string>
     <string name="detail_edit">ویرایش عنوان و نویسنده</string>
+    <string name="detail_export">ذخیرهٔ یک نسخه از کتاب</string>
+    <string name="detail_export_done">نسخه‌ای از کتاب ذخیره شد.</string>
     <string name="detail_delete">حذف از کتابخانه</string>
     <string name="detail_delete_title">این کتاب از کتابخانه حذف شود؟</string>
     <string name="detail_delete_message">پیشرفت، نشانه‌ها و جلسه‌های مطالعهٔ این کتاب پاک می‌شود. خود فایل PDF روی گوشی می‌ماند.</string>

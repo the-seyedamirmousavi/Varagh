@@ -20,6 +20,8 @@
 
     <string name="detail_title">Book details</string>
     <string name="detail_edit">Edit title and author</string>
+    <string name="detail_export">Save a copy of the book</string>
+    <string name="detail_export_done">A copy of the book was saved.</string>
     <string name="detail_delete">Remove from library</string>
     <string name="detail_delete_title">Remove this book from your library?</string>
     <string name="detail_delete_message">Its progress, bookmarks and reading sessions will be deleted. The PDF file stays on your phone.</string>

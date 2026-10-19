@@ -31,4 +31,25 @@
     <string name="social_have_account">Have an account? Sign in</string>
     <string name="social_no_account">No account? Create one</string>
     <string name="social_privacy_note">Only book details (title, author), progress and reading stats are synced; your PDF files never leave your phone.</string>
+    <string name="social_use_email">Sign in with e-mail and password</string>
+    <string name="social_use_phone">Sign in with your mobile number</string>
+    <string name="social_or_continue_with">Or continue with</string>
+    <string name="social_continue_with">Continue with %1$s</string>
+    <string name="social_phone">Mobile number</string>
+    <string name="social_phone_example">09123456789</string>
+    <string name="social_phone_hint">We will text you a verification code.</string>
+    <string name="social_send_code">Send code</string>
+    <string name="social_code_sent_to">A verification code was sent to %1$s.</string>
+    <string name="social_code">Verification code</string>
+    <string name="social_resend_in">Resend (%1$d s)</string>
+    <string name="social_resend_code">Resend code</string>
+    <string name="social_change_number">Change number</string>
+    <string name="social_error_invalid_code">The code is wrong or has expired.</string>
+    <string name="social_error_invalid_phone">That mobile number does not look right.</string>
+    <string name="social_error_too_soon">Please wait a moment before asking for another code.</string>
+    <string name="social_error_daily_limit">Too many codes were requested for this number today; try again tomorrow.</string>
+    <string name="social_error_too_many_attempts">Too many attempts; request a new code.</string>
+    <string name="social_error_method_disabled">This way of signing in is not available right now.</string>
+    <string name="social_error_provider_failed">Signing in with that service did not work.</string>
+    <string name="social_error_sms_unavailable">Text messages cannot be sent right now; try again shortly.</string>
 </resources>

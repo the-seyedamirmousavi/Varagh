@@ -68,6 +68,7 @@ import com.mid.varagh.core.designsystem.theme.VaraghSpacing
 import com.mid.varagh.core.domain.VaraghException
 import com.mid.varagh.core.model.FeedItem
 import com.mid.varagh.core.model.FeedItemType
+import com.mid.varagh.core.model.OidcProviderInfo
 import com.mid.varagh.core.model.PublicReader
 import com.mid.varagh.core.designsystem.R as DesignR
 
@@ -324,8 +325,31 @@ internal fun LoginScreenRoute(
     viewModel: LoginViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val context = LocalContext.current
     LaunchedEffect(state.done) { if (state.done) onDone() }
-    LoginScreen(state, onBack = onDone, onModeChange = viewModel::setRegistering, onSubmit = viewModel::submit)
+    LaunchedEffect(Unit) {
+        viewModel.eventFlow.collect { event ->
+            when (event) {
+                is LoginEvent.OpenBrowser -> runCatching {
+                    context.startActivity(
+                        android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(event.url))
+                            .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK),
+                    )
+                }
+            }
+        }
+    }
+    LoginScreen(
+        state = state,
+        onBack = onDone,
+        onModeChange = viewModel::setRegistering,
+        onSubmit = viewModel::submit,
+        onMethodChange = viewModel::selectMethod,
+        onRequestCode = viewModel::requestCode,
+        onVerifyCode = viewModel::verifyCode,
+        onChangeNumber = viewModel::changeNumber,
+        onProviderSignIn = viewModel::signInWithProvider,
+    )
 }
 
 @Composable
@@ -334,15 +358,20 @@ internal fun LoginScreen(
     onBack: () -> Unit,
     onModeChange: (Boolean) -> Unit,
     onSubmit: (email: String, password: String, username: String) -> Unit,
+    onMethodChange: (LoginMethod) -> Unit = {},
+    onRequestCode: (phone: String) -> Unit = {},
+    onVerifyCode: (code: String) -> Unit = {},
+    onChangeNumber: () -> Unit = {},
+    onProviderSignIn: (OidcProviderInfo) -> Unit = {},
 ) {
-    var email by rememberSaveable { mutableStateOf("") }
-    var password by rememberSaveable { mutableStateOf("") }
-    var username by rememberSaveable { mutableStateOf("") }
-    val valid = LoginViewModel.isValid(state.registering, email, password, username)
+    val methods = state.config.loginMethods
+    val phoneOffered = methods.phone
+    val emailOffered = methods.password || !phoneOffered
+    val providers = if (methods.oidc) state.config.oidcProviders else emptyList()
     Scaffold(
         topBar = {
             VaraghTopAppBar(
-                title = stringResource(if (state.registering) R.string.social_register else R.string.social_sign_in),
+                title = stringResource(if (state.registering && state.method == LoginMethod.EMAIL) R.string.social_register else R.string.social_sign_in),
                 centered = false,
                 onBack = onBack,
                 backContentDescription = stringResource(DesignR.string.common_back),
@@ -358,40 +387,38 @@ internal fun LoginScreen(
         ) {
             VaraghCard {
                 Column(verticalArrangement = Arrangement.spacedBy(VaraghSpacing.Large)) {
-                    if (state.registering) {
-                        VaraghTextField(
-                            value = username,
-                            onValueChange = { username = it.lowercase().take(20) },
-                            label = stringResource(R.string.social_username),
-                            supportingText = stringResource(R.string.social_username_hint),
-                            modifier = Modifier.testTag("login_username"),
+                    if (state.method == LoginMethod.PHONE && phoneOffered) {
+                        PhoneSignIn(state, onRequestCode, onVerifyCode, onChangeNumber)
+                    } else {
+                        EmailSignIn(state, onModeChange, onSubmit)
+                    }
+                    if (phoneOffered && emailOffered) {
+                        VaraghTextButton(
+                            text = stringResource(if (state.method == LoginMethod.PHONE) R.string.social_use_email else R.string.social_use_phone),
+                            onClick = {
+                                onMethodChange(if (state.method == LoginMethod.PHONE) LoginMethod.EMAIL else LoginMethod.PHONE)
+                            },
+                            modifier = Modifier.testTag("login_switch_method"),
                         )
                     }
-                    VaraghTextField(
-                        value = email,
-                        onValueChange = { email = it },
-                        label = stringResource(R.string.social_email),
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Next),
-                        modifier = Modifier.testTag("login_email"),
-                    )
-                    PasswordField(password, { password = it })
-                    state.error?.let { error ->
-                        val message = (error as? VaraghException.Rejected)?.serverMessage
-                            ?: stringResource(if (error is VaraghException.Unauthorized) R.string.social_wrong_credentials else errorMessageRes(error))
-                        Text(message, color = MaterialTheme.colorScheme.error, modifier = Modifier.testTag("login_error"))
+                }
+            }
+            if (providers.isNotEmpty()) {
+                VaraghCard(title = stringResource(R.string.social_or_continue_with)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(VaraghSpacing.Medium)) {
+                        providers.forEach { provider ->
+                            androidx.compose.material3.OutlinedButton(
+                                onClick = { onProviderSignIn(provider) },
+                                enabled = !state.busy,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("login_provider_${provider.id}"),
+                            ) {
+                                Text(stringResource(R.string.social_continue_with, provider.name))
+                            }
+                        }
+                        if (state.providerInProgress != null && state.busy) CircularProgressIndicator(Modifier.size(24.dp))
                     }
-                    VaraghPrimaryButton(
-                        text = stringResource(if (state.registering) R.string.social_register else R.string.social_sign_in),
-                        onClick = { onSubmit(email, password, username) },
-                        enabled = valid && !state.busy,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("login_submit"),
-                    )
-                    VaraghTextButton(
-                        text = stringResource(if (state.registering) R.string.social_have_account else R.string.social_no_account),
-                        onClick = { onModeChange(!state.registering) },
-                    )
                 }
             }
             Text(
@@ -401,6 +428,141 @@ internal fun LoginScreen(
             )
         }
     }
+}
+
+@Composable
+private fun EmailSignIn(
+    state: LoginUiState,
+    onModeChange: (Boolean) -> Unit,
+    onSubmit: (email: String, password: String, username: String) -> Unit,
+) {
+    var email by rememberSaveable { mutableStateOf("") }
+    var password by rememberSaveable { mutableStateOf("") }
+    var username by rememberSaveable { mutableStateOf("") }
+    val valid = LoginViewModel.isValid(state.registering, email, password, username)
+    if (state.registering) {
+        VaraghTextField(
+            value = username,
+            onValueChange = { username = it.lowercase().take(20) },
+            label = stringResource(R.string.social_username),
+            supportingText = stringResource(R.string.social_username_hint),
+            modifier = Modifier.testTag("login_username"),
+        )
+    }
+    VaraghTextField(
+        value = email,
+        onValueChange = { email = it },
+        label = stringResource(R.string.social_email),
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Next),
+        modifier = Modifier.testTag("login_email"),
+    )
+    PasswordField(password, { password = it })
+    state.error?.let { error -> ErrorText(error, "login_error") }
+    VaraghPrimaryButton(
+        text = stringResource(if (state.registering) R.string.social_register else R.string.social_sign_in),
+        onClick = { onSubmit(email, password, username) },
+        enabled = valid && !state.busy,
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("login_submit"),
+    )
+    VaraghTextButton(
+        text = stringResource(if (state.registering) R.string.social_have_account else R.string.social_no_account),
+        onClick = { onModeChange(!state.registering) },
+    )
+}
+
+@Composable
+private fun PhoneSignIn(
+    state: LoginUiState,
+    onRequestCode: (String) -> Unit,
+    onVerifyCode: (String) -> Unit,
+    onChangeNumber: () -> Unit,
+) {
+    var phone by rememberSaveable { mutableStateOf("") }
+    var code by rememberSaveable { mutableStateOf("") }
+    if (state.phoneStep == PhoneStep.ENTER_PHONE) {
+        VaraghTextField(
+            value = phone,
+            onValueChange = { phone = it.take(20) },
+            label = stringResource(R.string.social_phone),
+            placeholder = stringResource(R.string.social_phone_example),
+            supportingText = stringResource(R.string.social_phone_hint),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone, imeAction = ImeAction.Done),
+            modifier = Modifier.testTag("login_phone"),
+        )
+        state.error?.let { error -> ErrorText(error, "login_error") }
+        VaraghPrimaryButton(
+            text = stringResource(R.string.social_send_code),
+            onClick = { onRequestCode(phone) },
+            enabled = LoginViewModel.isValidPhone(phone) && !state.busy,
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("login_send_code"),
+        )
+    } else {
+        Text(
+            stringResource(R.string.social_code_sent_to, state.phone),
+            style = MaterialTheme.typography.bodyLarge,
+            modifier = Modifier.testTag("login_code_sent"),
+        )
+        VaraghTextField(
+            value = code,
+            onValueChange = { code = LoginViewModel.normalizeDigits(it).filter(Char::isDigit).take(8) },
+            label = stringResource(R.string.social_code),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword, imeAction = ImeAction.Done),
+            modifier = Modifier.testTag("login_code"),
+        )
+        state.error?.let { error -> ErrorText(error, "login_error") }
+        VaraghPrimaryButton(
+            text = stringResource(R.string.social_sign_in),
+            onClick = { onVerifyCode(code) },
+            enabled = code.length >= LoginViewModel.MIN_CODE && !state.busy,
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("login_verify"),
+        )
+        VaraghTextButton(
+            text = if (state.resendIn > 0) {
+                stringResource(R.string.social_resend_in, state.resendIn)
+            } else {
+                stringResource(R.string.social_resend_code)
+            },
+            onClick = { onRequestCode(state.phone) },
+            enabled = state.resendIn == 0 && !state.busy,
+            modifier = Modifier.testTag("login_resend"),
+        )
+        VaraghTextButton(
+            text = stringResource(R.string.social_change_number),
+            onClick = {
+                code = ""
+                onChangeNumber()
+            },
+            modifier = Modifier.testTag("login_change_number"),
+        )
+    }
+}
+
+/** Explains a failed sign-in in the reader's language where we know the cause, else the server's own words. */
+@Composable
+private fun ErrorText(error: Throwable, tag: String) {
+    val code = (error as? VaraghException.Rejected)?.errorCode ?: (error as? VaraghException.NotFound)?.errorCode
+    val resource = when {
+        code == "INVALID_CODE" -> R.string.social_error_invalid_code
+        code == "INVALID_PHONE" -> R.string.social_error_invalid_phone
+        code == "OTP_TOO_SOON" -> R.string.social_error_too_soon
+        code == "OTP_DAILY_LIMIT" -> R.string.social_error_daily_limit
+        code == "OTP_TOO_MANY_ATTEMPTS" -> R.string.social_error_too_many_attempts
+        code == "LOGIN_METHOD_DISABLED" -> R.string.social_error_method_disabled
+        code == "INVALID_ID_TOKEN" -> R.string.social_error_provider_failed
+        error is VaraghException.Server && error.code == 502 -> R.string.social_error_sms_unavailable
+        error is VaraghException.Unauthorized -> R.string.social_wrong_credentials
+        else -> null
+    }
+    val message = resource?.let { stringResource(it) }
+        ?: (error as? VaraghException.Rejected)?.serverMessage
+        ?: stringResource(errorMessageRes(error))
+    Text(message, color = MaterialTheme.colorScheme.error, modifier = Modifier.testTag(tag))
 }
 
 @Composable

@@ -12,7 +12,7 @@ private val errorJson = Json { ignoreUnknownKeys = true }
 /**
  * Runs an API call and translates failures into [VaraghException]s the UI can explain:
  * no connection / timeouts -> Network, 401 -> Unauthorized, 404 -> NotFound,
- * 400/409/422 -> Rejected (with the server's message), anything else -> Server.
+ * 400/409/422/429 -> Rejected (with the server's message), anything else -> Server.
  */
 internal suspend fun <T> apiCall(block: suspend () -> T): T = try {
     block()
@@ -29,14 +29,17 @@ internal suspend fun <T> apiCall(block: suspend () -> T): T = try {
     throw VaraghException.Server(code = 0, cause = e)
 }
 
-private fun HttpException.toVaraghException(): VaraghException = when (val code = code()) {
-    401 -> VaraghException.Unauthorized(this)
-    404 -> VaraghException.NotFound("Resource")
-    400, 409, 422 -> {
-        val message = runCatching {
-            response()?.errorBody()?.string()?.let { errorJson.decodeFromString(ErrorDto.serializer(), it).message }
-        }.getOrNull()
-        VaraghException.Rejected(code, message)
+private fun HttpException.toVaraghException(): VaraghException {
+    val code = code()
+    // The error body is read once; it carries {message, code}.
+    val body = runCatching {
+        response()?.errorBody()?.string()?.let { errorJson.decodeFromString(ErrorDto.serializer(), it) }
+    }.getOrNull()
+    return when (code) {
+        401 -> VaraghException.Unauthorized(this)
+        403 -> VaraghException.Forbidden(body?.code)
+        404 -> VaraghException.NotFound("Resource", body?.code)
+        400, 409, 422, 429 -> VaraghException.Rejected(code, body?.message, body?.code)
+        else -> VaraghException.Server(code, this)
     }
-    else -> VaraghException.Server(code, this)
 }

@@ -93,6 +93,9 @@ open class LocalBookRepository @Inject constructor(
 
     override suspend fun updateFileUri(bookId: Long, fileUri: String) = bookDao.updateFileUri(bookId, fileUri)
 
+    override suspend fun updateFileContent(bookId: Long, fileHash: String, pageCount: Int) =
+        bookDao.updateFileContent(bookId, fileHash, pageCount)
+
     override suspend fun setStatus(bookId: Long, status: ReadingStatus) {
         transaction {
             val book = bookDao.getById(bookId) ?: return@transaction

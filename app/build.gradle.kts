@@ -12,8 +12,10 @@ android {
 
     defaultConfig {
         applicationId = "com.mid.varagh"
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = 2
+        versionName = "1.1.0"
+        // Custom scheme OpenID Connect providers redirect to (src/remote/AndroidManifest.xml); keep in sync with core/data.
+        manifestPlaceholders["oidcRedirectScheme"] = providers.gradleProperty("varagh.oidcRedirectScheme").getOrElse("com.mid.varagh.oidc")
     }
 
     // Release signing comes from keystore.properties (git-ignored), see README "Release builds".
@@ -70,6 +72,7 @@ dependencies {
     implementation(project(":feature:profile"))
     implementation(project(":feature:social"))
     implementation(project(":feature:settings"))
+    implementation(project(":feature:store"))
 
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.appcompat)

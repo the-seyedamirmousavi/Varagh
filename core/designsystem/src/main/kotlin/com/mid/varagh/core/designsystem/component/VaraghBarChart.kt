@@ -4,8 +4,11 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.height
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -59,10 +62,16 @@ fun VaraghBarChart(
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val max = (values.maxOrNull() ?: 0).coerceAtLeast(1)
 
-    Column(modifier.semantics { contentDescription = description }) {
+    // Every bar gets room for its whole label (Persian month names are wide); a long series scrolls,
+    // starting at the newest bar.
+    val scroll = rememberScrollState()
+    LaunchedEffect(values.size, scroll.maxValue) { scroll.scrollTo(scroll.maxValue) }
+    BoxWithConstraints(modifier.semantics { contentDescription = description }) {
+        val contentWidth = maxOf(maxWidth, MIN_SLOT * values.size)
+        Column(Modifier.horizontalScroll(scroll)) {
         Canvas(
             Modifier
-                .fillMaxWidth()
+                .width(contentWidth)
                 .height(height),
         ) {
             if (values.isEmpty()) return@Canvas
@@ -93,8 +102,12 @@ fun VaraghBarChart(
                 labels.getOrNull(i)?.let { drawCentered(measurer, it, labelStyle, centerX, chartBottom + 4.dp.toPx()) }
             }
         }
+        }
     }
 }
+
+/** The narrowest a bar's column may get, so month names never run into each other. */
+private val MIN_SLOT = 56.dp
 
 private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawCentered(
     measurer: TextMeasurer,

@@ -4,20 +4,31 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.navigation.toRoute
+import com.mid.varagh.core.domain.Analytics
 import com.mid.varagh.core.domain.VaraghException
+import com.mid.varagh.core.domain.repository.AppConfigRepository
 import com.mid.varagh.core.domain.repository.AuthRepository
+import com.mid.varagh.core.domain.repository.OidcPending
+import com.mid.varagh.core.domain.repository.OidcSignInClient
 import com.mid.varagh.core.domain.repository.SocialRepository
+import com.mid.varagh.core.model.AnalyticsEvents
+import com.mid.varagh.core.model.AppConfig
 import com.mid.varagh.core.model.AuthState
 import com.mid.varagh.core.model.FeedItem
+import com.mid.varagh.core.model.OidcProviderInfo
 import com.mid.varagh.core.model.PublicReader
 import com.mid.varagh.feature.social.navigation.PublicProfileRoute
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
@@ -152,21 +163,90 @@ class PublicProfileViewModel @Inject constructor(
     }
 }
 
+/** How the reader signs in on the sign-in screen. */
+enum class LoginMethod { PHONE, EMAIL }
+
+enum class PhoneStep { ENTER_PHONE, ENTER_CODE }
+
 data class LoginUiState(
     val registering: Boolean = false,
     val busy: Boolean = false,
     val error: Throwable? = null,
     val done: Boolean = false,
+    /** What the server offers (`GET /v1/config`); defaults until it answered. */
+    val config: AppConfig = AppConfig(),
+    val method: LoginMethod = LoginMethod.EMAIL,
+    val phoneStep: PhoneStep = PhoneStep.ENTER_PHONE,
+    /** The number the code was sent to. */
+    val phone: String = "",
+    /** Seconds until another code may be requested. */
+    val resendIn: Int = 0,
+    /** Id of the identity provider whose sign-in is waiting in the browser. */
+    val providerInProgress: String? = null,
 )
+
+sealed interface LoginEvent {
+    /** Send the reader to the provider's page. */
+    data class OpenBrowser(val url: String) : LoginEvent
+}
+
+/** The system browser hands the OpenID Connect redirect back through this (see OidcRedirectActivity in :app). */
+object OidcRedirects {
+    // A broadcast: every sign-in screen sees the redirect, only the one that is waiting for it acts.
+    private val shared = MutableSharedFlow<String>(extraBufferCapacity = 4)
+    val events: Flow<String> = shared.asSharedFlow()
+
+    fun deliver(redirectUri: String) {
+        shared.tryEmit(redirectUri)
+    }
+}
 
 @HiltViewModel
 class LoginViewModel @Inject constructor(
     private val auth: AuthRepository,
+    private val appConfig: AppConfigRepository,
+    private val oidc: OidcSignInClient,
+    private val analytics: Analytics,
 ) : ViewModel() {
     private val _state = MutableStateFlow(LoginUiState())
     val state: StateFlow<LoginUiState> = _state.asStateFlow()
 
+    private val events = Channel<LoginEvent>(Channel.BUFFERED)
+    val eventFlow: Flow<LoginEvent> = events.receiveAsFlow()
+
+    private var methodChosen = false
+    private var countdown: Job? = null
+    private var pendingOidc: OidcPending? = null
+
+    init {
+        analytics.track(AnalyticsEvents.LOGIN_STARTED)
+        viewModelScope.launch { appConfig.refresh() }
+        viewModelScope.launch {
+            appConfig.config.collect { config ->
+                _state.update { it.copy(config = config, method = pickMethod(it.method, config)) }
+            }
+        }
+        viewModelScope.launch { OidcRedirects.events.collect(::onRedirect) }
+    }
+
+    /** Phone first when the server offers it; the reader's own choice sticks as long as it is still available. */
+    private fun pickMethod(current: LoginMethod, config: AppConfig): LoginMethod {
+        val phone = config.loginMethods.phone
+        val email = config.loginMethods.password
+        return when {
+            methodChosen && current == LoginMethod.PHONE && phone -> LoginMethod.PHONE
+            methodChosen && current == LoginMethod.EMAIL && email -> LoginMethod.EMAIL
+            phone -> LoginMethod.PHONE
+            else -> LoginMethod.EMAIL
+        }
+    }
+
     fun setRegistering(registering: Boolean) = _state.update { it.copy(registering = registering, error = null) }
+
+    fun selectMethod(method: LoginMethod) {
+        methodChosen = true
+        _state.update { it.copy(method = method, error = null) }
+    }
 
     fun submit(email: String, password: String, username: String) {
         if (_state.value.busy) return
@@ -174,18 +254,127 @@ class LoginViewModel @Inject constructor(
             _state.update { it.copy(busy = true, error = null) }
             runCatching {
                 if (_state.value.registering) auth.register(username, email, password) else auth.login(email, password)
-            }.onSuccess { _state.update { it.copy(busy = false, done = true) } }
-                .onFailure { e -> _state.update { it.copy(busy = false, error = e) } }
+            }.onSuccess { succeeded("email") }
+                .onFailure { e -> failed("email", e) }
         }
+    }
+
+    // ---- phone + SMS code ----
+
+    fun requestCode(rawPhone: String) {
+        if (_state.value.busy || !isValidPhone(rawPhone)) return
+        val phone = normalizeDigits(rawPhone).trim()
+        viewModelScope.launch {
+            _state.update { it.copy(busy = true, error = null) }
+            runCatching { auth.requestPhoneCode(phone) }
+                .onSuccess {
+                    _state.update { it.copy(busy = false, phoneStep = PhoneStep.ENTER_CODE, phone = phone) }
+                    startCountdown(RESEND_SECONDS)
+                }
+                .onFailure { e ->
+                    if (e is CancellationException) throw e
+                    _state.update { it.copy(busy = false, error = e) }
+                }
+        }
+    }
+
+    fun verifyCode(rawCode: String) {
+        val code = normalizeDigits(rawCode).trim()
+        if (_state.value.busy || code.length < MIN_CODE) return
+        viewModelScope.launch {
+            _state.update { it.copy(busy = true, error = null) }
+            runCatching { auth.verifyPhoneCode(_state.value.phone, code) }
+                .onSuccess { succeeded("phone") }
+                .onFailure { e -> failed("phone", e) }
+        }
+    }
+
+    fun changeNumber() {
+        countdown?.cancel()
+        _state.update { it.copy(phoneStep = PhoneStep.ENTER_PHONE, resendIn = 0, error = null) }
+    }
+
+    private fun startCountdown(seconds: Int) {
+        countdown?.cancel()
+        countdown = viewModelScope.launch {
+            for (left in seconds downTo 0) {
+                _state.update { it.copy(resendIn = left) }
+                delay(1_000)
+            }
+        }
+    }
+
+    // ---- OpenID Connect ----
+
+    fun signInWithProvider(provider: OidcProviderInfo) {
+        if (_state.value.busy) return
+        viewModelScope.launch {
+            _state.update { it.copy(busy = true, error = null, providerInProgress = provider.id) }
+            runCatching { oidc.begin(provider) }
+                .onSuccess { pending ->
+                    pendingOidc = pending
+                    _state.update { it.copy(busy = false) }
+                    events.send(LoginEvent.OpenBrowser(pending.authorizationUrl))
+                }
+                .onFailure { e ->
+                    if (e is CancellationException) throw e
+                    _state.update { it.copy(busy = false, error = e, providerInProgress = null) }
+                }
+        }
+    }
+
+    private fun onRedirect(redirectUri: String) {
+        val pending = pendingOidc ?: return
+        pendingOidc = null
+        viewModelScope.launch {
+            _state.update { it.copy(busy = true, error = null) }
+            runCatching {
+                val idToken = oidc.finish(pending, redirectUri)
+                auth.signInWithIdToken(pending.provider.id, idToken, pending.nonce)
+            }.onSuccess { succeeded(pending.provider.id) }
+                .onFailure { e -> failed(pending.provider.id, e) }
+        }
+    }
+
+    private fun succeeded(method: String) {
+        analytics.track(AnalyticsEvents.LOGIN_SUCCEEDED, props = mapOf("method" to method))
+        _state.update { it.copy(busy = false, done = true, providerInProgress = null) }
+    }
+
+    private fun failed(method: String, e: Throwable) {
+        if (e is CancellationException) throw e
+        analytics.track(AnalyticsEvents.LOGIN_FAILED, props = mapOf("method" to method, "reason" to e.javaClass.simpleName))
+        _state.update { it.copy(busy = false, error = e, providerInProgress = null) }
     }
 
     companion object {
         private val EmailPattern = Regex("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$")
         const val MIN_PASSWORD = 8
+        const val RESEND_SECONDS = 60
+        const val MIN_CODE = 4
 
         fun isValid(registering: Boolean, email: String, password: String, username: String): Boolean =
             EmailPattern.matches(email.trim()) && password.length >= MIN_PASSWORD &&
                 (!registering || Regex("^[a-z0-9_.]{3,20}$").matches(username.trim()))
+
+        /** Persian and Arabic-Indic digits to ASCII, the way readers type them. */
+        fun normalizeDigits(input: String): String = buildString {
+            for (c in input) {
+                append(
+                    when (c) {
+                        in '\u06F0'..'\u06F9' -> '0' + (c - '\u06F0')
+                        in '\u0660'..'\u0669' -> '0' + (c - '\u0660')
+                        else -> c
+                    },
+                )
+            }
+        }
+
+        /** A plausible mobile number: 10 to 15 digits once spaces and dashes are ignored (the server normalises it). */
+        fun isValidPhone(input: String): Boolean {
+            val digits = normalizeDigits(input).filter { it.isDigit() }
+            return digits.length in 10..15
+        }
     }
 }
 

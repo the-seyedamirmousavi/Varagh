@@ -59,10 +59,11 @@ class VaraghAppTest {
     }
 
     @Test
-    fun onlineBuild_showsSocialTab_andSelectsIt() {
+    fun onlineBuild_showsTheStore_butNotTheReadersTabInThisVersion() {
         setBar(online)
-        composeRule.onNodeWithTag("nav_social").assertExists().performClick()
-        composeRule.onNodeWithTag("nav_social").assertIsSelected()
+        composeRule.onNodeWithTag("nav_social").assertDoesNotExist()
+        composeRule.onNodeWithTag("nav_store").assertExists().performClick()
+        composeRule.onNodeWithTag("nav_store").assertIsSelected()
         composeRule.onNodeWithTag("nav_library").assertIsNotSelected()
     }
 

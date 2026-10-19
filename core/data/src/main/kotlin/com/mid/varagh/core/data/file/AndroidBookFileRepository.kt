@@ -11,6 +11,7 @@ import android.provider.OpenableColumns
 import com.mid.varagh.core.domain.VaraghException
 import com.mid.varagh.core.domain.repository.BookFileRepository
 import com.mid.varagh.core.domain.repository.PdfFileInfo
+import com.mid.varagh.core.model.StoreDownloads
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -80,6 +81,42 @@ class AndroidBookFileRepository @Inject constructor(
     override suspend fun releaseAccess(fileUri: String) = withContext(Dispatchers.IO) {
         runCatching {
             resolver.releasePersistableUriPermission(Uri.parse(fileUri), Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        Unit
+    }
+
+    override suspend fun persistWriteAccess(fileUri: String) = withContext(Dispatchers.IO) {
+        try {
+            resolver.takePersistableUriPermission(
+                Uri.parse(fileUri),
+                Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
+            )
+        } catch (e: SecurityException) {
+            throw VaraghException.WriteAccessRequired()
+        }
+    }
+
+    override suspend fun exportCopy(fileUri: String, destinationUri: String) = withContext(Dispatchers.IO) {
+        val source = Uri.parse(fileUri)
+        // Second line of defence next to ExportBookCopyUseCase: nothing inside the store-download
+        // directory may leave the app, whatever the caller says.
+        if (source.scheme == "file") {
+            val protectedDir = File(context.filesDir, StoreDownloads.DIRECTORY).canonicalFile
+            if (File(requireNotNull(source.path)).canonicalFile.startsWith(protectedDir)) {
+                throw VaraghException.ProtectedContent()
+            }
+        }
+        if (source.authority == com.mid.varagh.core.data.store.ProtectedStore.authority(context)) {
+            throw VaraghException.ProtectedContent()
+        }
+        try {
+            val input = resolver.openInputStream(source) ?: throw VaraghException.FileUnavailable()
+            val output = resolver.openOutputStream(Uri.parse(destinationUri), "w") ?: throw VaraghException.FileUnavailable()
+            input.use { i -> output.use { o -> i.copyTo(o, BUFFER_SIZE) } }
+        } catch (e: FileNotFoundException) {
+            throw VaraghException.FileUnavailable(e)
+        } catch (e: SecurityException) {
+            throw VaraghException.FileUnavailable(e)
         }
         Unit
     }

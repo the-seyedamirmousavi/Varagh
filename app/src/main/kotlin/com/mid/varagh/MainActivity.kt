@@ -17,7 +17,11 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import com.mid.varagh.core.designsystem.theme.VaraghTheme
+import com.mid.varagh.core.domain.Analytics
 import com.mid.varagh.core.domain.repository.UserPreferencesRepository
+import com.mid.varagh.core.domain.usecase.ImportBookUseCase
+import com.mid.varagh.core.domain.usecase.ImportResult
+import com.mid.varagh.core.model.AnalyticsEvents
 import com.mid.varagh.core.model.AppLanguage
 import com.mid.varagh.core.model.DarkThemeConfig
 import com.mid.varagh.core.model.FeatureFlags
@@ -25,7 +29,11 @@ import com.mid.varagh.core.model.UserPreferences
 import com.mid.varagh.ui.VaraghApp
 import dagger.hilt.android.AndroidEntryPoint
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
 import javax.inject.Inject
@@ -33,7 +41,22 @@ import javax.inject.Inject
 @HiltViewModel
 class MainActivityViewModel @Inject constructor(
     preferences: UserPreferencesRepository,
+    private val importBook: ImportBookUseCase,
 ) : ViewModel() {
+    private val opened = Channel<Long>(Channel.BUFFERED)
+
+    /** Library ids of PDFs other apps asked us to open; the UI navigates to the reader for each. */
+    val openedBooks: Flow<Long> = opened.receiveAsFlow()
+
+    /** Adds the PDF (or finds it, if the reader already has it) and asks the UI to open it. */
+    fun openExternalPdf(uri: String) {
+        viewModelScope.launch {
+            runCatching { importBook(uri) }.onSuccess { result ->
+                opened.send(when (result) { is ImportResult.Added -> result.bookId; is ImportResult.Duplicate -> result.existing.id })
+            }
+        }
+    }
+
     /** Null until DataStore has been read, so the first frame already uses the right theme. */
     val preferences: StateFlow<UserPreferences?> = preferences.preferences
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
@@ -49,11 +72,15 @@ class MainActivity : AppCompatActivity() {
     @Inject
     lateinit var featureFlags: FeatureFlags
 
+    @Inject
+    lateinit var analytics: Analytics
+
     private val viewModel: MainActivityViewModel by viewModels()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        if (savedInstanceState == null) handleViewIntent(intent)
         setContent {
             val preferences by viewModel.preferences.collectAsStateWithLifecycle()
             val prefs = preferences ?: return@setContent
@@ -72,9 +99,33 @@ class MainActivity : AppCompatActivity() {
             }
             LaunchedEffect(prefs.language) { applyLanguage(prefs.language) }
             VaraghTheme(darkTheme = darkTheme, dynamicColor = prefs.useDynamicColor) {
-                VaraghApp(featureFlags = featureFlags)
+                VaraghApp(
+                    featureFlags = featureFlags,
+                    openBookRequests = viewModel.openedBooks,
+                    onScreenChanged = { change ->
+                        analytics.track(
+                            AnalyticsEvents.SCREEN_VIEW,
+                            screen = change.screen,
+                            props = mapOf("from" to change.from, "visit" to change.visit, "prev_seconds" to change.secondsOnFrom),
+                        )
+                    },
+                    onTabSelected = { tab, from, reselect ->
+                        analytics.track(AnalyticsEvents.TAB_SELECT, screen = from, props = mapOf("tab" to tab, "from" to from, "reselect" to reselect))
+                    },
+                )
             }
         }
+    }
+
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        handleViewIntent(intent)
+    }
+
+    /** "Open with Varagh" from the system: import the PDF and show it. */
+    private fun handleViewIntent(intent: android.content.Intent?) {
+        val data = intent?.data ?: return
+        if (intent.action == android.content.Intent.ACTION_VIEW) viewModel.openExternalPdf(data.toString())
     }
 
     /** Persian is the default UI language; the choice is stored by AppCompat and survives restarts. */

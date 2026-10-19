@@ -7,8 +7,14 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.preferencesDataStoreFile
 import com.mid.varagh.core.data.BuildConfig
 import com.mid.varagh.core.data.SystemTimeProvider
+import com.mid.varagh.core.data.analytics.QueuedAnalytics
+import com.mid.varagh.core.data.annotation.PdfBoxAnnotationWriter
+import com.mid.varagh.core.data.config.OfflineAppConfigRepository
+import com.mid.varagh.core.data.config.RemoteAppConfigRepository
+import com.mid.varagh.core.data.annotation.SidecarAnnotationRepository
 import com.mid.varagh.core.data.backup.LocalBackupRepository
 import com.mid.varagh.core.data.file.AndroidAvatarStore
+import com.mid.varagh.core.data.oidc.OidcAuthFlow
 import com.mid.varagh.core.data.file.AndroidBookFileRepository
 import com.mid.varagh.core.data.remote.EncryptedTokenStore
 import com.mid.varagh.core.data.repository.DataStoreUserPreferencesRepository
@@ -23,18 +29,28 @@ import com.mid.varagh.core.data.repository.remote.RemoteBookRepository
 import com.mid.varagh.core.data.repository.remote.RemoteBookmarkRepository
 import com.mid.varagh.core.data.repository.remote.RemoteReadingSessionRepository
 import com.mid.varagh.core.data.repository.remote.RemoteSocialRepository
+import com.mid.varagh.core.data.repository.remote.RemoteStoreRepository
+import com.mid.varagh.core.data.store.PurchasedContentRepositoryImpl
 import com.mid.varagh.core.data.repository.remote.RemoteUserProfileRepository
 import com.mid.varagh.core.data.sync.SyncScheduler
 import com.mid.varagh.core.data.sync.WorkManagerSyncScheduler
+import com.mid.varagh.core.domain.Analytics
+import com.mid.varagh.core.domain.NoAnalytics
 import com.mid.varagh.core.domain.TimeProvider
+import com.mid.varagh.core.domain.repository.AnnotationRepository
+import com.mid.varagh.core.domain.repository.AppConfigRepository
 import com.mid.varagh.core.domain.repository.AuthRepository
 import com.mid.varagh.core.domain.repository.AvatarStore
 import com.mid.varagh.core.domain.repository.BackupRepository
 import com.mid.varagh.core.domain.repository.BookFileRepository
 import com.mid.varagh.core.domain.repository.BookRepository
 import com.mid.varagh.core.domain.repository.BookmarkRepository
+import com.mid.varagh.core.domain.repository.OidcSignInClient
+import com.mid.varagh.core.domain.repository.PdfAnnotationWriter
+import com.mid.varagh.core.domain.repository.PurchasedContentRepository
 import com.mid.varagh.core.domain.repository.ReadingSessionRepository
 import com.mid.varagh.core.domain.repository.SocialRepository
+import com.mid.varagh.core.domain.repository.StoreRepository
 import com.mid.varagh.core.domain.repository.UserPreferencesRepository
 import com.mid.varagh.core.domain.repository.UserProfileRepository
 import com.mid.varagh.core.network.auth.TokenStore
@@ -44,6 +60,7 @@ import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
+import java.io.File
 import javax.inject.Provider
 import javax.inject.Singleton
 
@@ -93,6 +110,25 @@ internal object RepositoryModule {
         remote: Provider<RemoteAuthRepository>,
     ): AuthRepository = if (useRemote) remote.get() else local.get()
 
+    /** Usage analytics exist only in the remote build; the offline build reports nothing. */
+    @Provides
+    @Singleton
+    fun provideAnalytics(remote: Provider<QueuedAnalytics>): Analytics =
+        if (useRemote) remote.get() else NoAnalytics
+
+    @Provides
+    @Singleton
+    fun provideAppConfigRepository(
+        remote: Provider<RemoteAppConfigRepository>,
+        offline: Provider<OfflineAppConfigRepository>,
+    ): AppConfigRepository = if (useRemote) remote.get() else offline.get()
+
+    /** Annotations of store downloads live in app-private storage; one instance so observers see every change. */
+    @Provides
+    @Singleton
+    fun provideAnnotationRepository(@ApplicationContext context: Context): AnnotationRepository =
+        SidecarAnnotationRepository(File(context.filesDir, "annotations"))
+
     @Provides
     @Singleton
     fun provideSocialRepository(
@@ -116,6 +152,9 @@ internal abstract class DataBindingsModule {
     abstract fun bindAvatarStore(impl: AndroidAvatarStore): AvatarStore
 
     @Binds
+    abstract fun bindPdfAnnotationWriter(impl: PdfBoxAnnotationWriter): PdfAnnotationWriter
+
+    @Binds
     abstract fun bindBackupRepository(impl: LocalBackupRepository): BackupRepository
 
     /** Device settings are local in both builds (see [UserPreferencesRepository]). */
@@ -123,8 +162,22 @@ internal abstract class DataBindingsModule {
     @Singleton
     abstract fun bindUserPreferencesRepository(impl: DataStoreUserPreferencesRepository): UserPreferencesRepository
 
+    /**
+     * The store has no offline implementation: these are only ever instantiated by store screens,
+     * which are not registered unless FeatureFlags.isStoreEnabled.
+     */
+    @Binds
+    abstract fun bindStoreRepository(impl: RemoteStoreRepository): StoreRepository
+
+    @Binds
+    abstract fun bindPurchasedContentRepository(impl: PurchasedContentRepositoryImpl): PurchasedContentRepository
+
     @Binds
     abstract fun bindTokenStore(impl: EncryptedTokenStore): TokenStore
+
+    /** Browser-based OpenID Connect sign-in; only used by the (remote-only) sign-in screen. */
+    @Binds
+    abstract fun bindOidcSignInClient(impl: OidcAuthFlow): OidcSignInClient
 
     @Binds
     abstract fun bindSyncScheduler(impl: WorkManagerSyncScheduler): SyncScheduler

@@ -25,6 +25,19 @@ interface BookFileRepository {
     suspend fun releaseAccess(fileUri: String)
 
     suspend fun isReadable(fileUri: String): Boolean
+
+    /** Keeps read AND write access to a document the reader picked again (needed to save annotations into it). */
+    suspend fun persistWriteAccess(fileUri: String) {
+        throw com.mid.varagh.core.domain.VaraghException.FeatureUnavailable("write access")
+    }
+
+    /**
+     * Copies the PDF to a document the reader picked. Implementations must refuse files that live in
+     * the app's protected store-download directory ([com.mid.varagh.core.domain.VaraghException.ProtectedContent]).
+     */
+    suspend fun exportCopy(fileUri: String, destinationUri: String) {
+        throw com.mid.varagh.core.domain.VaraghException.FeatureUnavailable("export")
+    }
 }
 
 /** Profile picture storage. */

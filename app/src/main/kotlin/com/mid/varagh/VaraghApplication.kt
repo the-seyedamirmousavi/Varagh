@@ -1,9 +1,20 @@
 package com.mid.varagh
 
+import android.app.Activity
 import android.app.Application
+import android.os.Bundle
 import androidx.hilt.work.HiltWorkerFactory
 import androidx.work.Configuration
+import com.mid.varagh.core.domain.Analytics
+import com.mid.varagh.core.domain.repository.AppConfigRepository
+import com.mid.varagh.core.domain.repository.PurchasedContentRepository
+import com.mid.varagh.core.model.AnalyticsEvents
+import com.mid.varagh.core.model.FeatureFlags
 import dagger.hilt.android.HiltAndroidApp
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 /**
@@ -17,6 +28,69 @@ class VaraghApplication : Application(), Configuration.Provider {
     @Inject
     lateinit var workerFactory: HiltWorkerFactory
 
+    @Inject
+    lateinit var flags: FeatureFlags
+
+    /** Lazy: in the offline build the store (and its network stack) must never be constructed. */
+    @Inject
+    lateinit var purchasedContent: dagger.Lazy<PurchasedContentRepository>
+
+    @Inject
+    lateinit var analytics: dagger.Lazy<Analytics>
+
+    @Inject
+    lateinit var appConfig: dagger.Lazy<AppConfigRepository>
+
     override val workManagerConfiguration: Configuration
         get() = Configuration.Builder().setWorkerFactory(workerFactory).build()
+
+    override fun onCreate() {
+        super.onCreate()
+        if (flags.isStoreEnabled) {
+            startUsageReporting()
+            // Downloads made before protection existed are encrypted once, in the background.
+            CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+                runCatching { purchasedContent.get().protectLegacyDownloads() }
+            }
+        }
+    }
+
+    /**
+     * Counts this launch, refreshes the server's public configuration (is an account required, which
+     * sign-in methods exist) and sends queued usage events whenever the app goes to the background.
+     * Only runs in the remote build; the offline build never talks to a server.
+     */
+    private fun startUsageReporting() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        analytics.get().onAppLaunch()
+        scope.launch { runCatching { appConfig.get().refresh() } }
+        registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {
+            private var started = 0
+            private var frontSince = 0L
+            private var backSince = 0L
+
+            override fun onActivityStarted(activity: Activity) {
+                if (started++ > 0) return
+                val now = System.currentTimeMillis()
+                if (backSince != 0L) {
+                    analytics.get().track(AnalyticsEvents.APP_FOREGROUND, props = mapOf("background_seconds" to (now - backSince) / 1000))
+                }
+                frontSince = now
+            }
+
+            override fun onActivityStopped(activity: Activity) {
+                if (--started > 0) return
+                val now = System.currentTimeMillis()
+                backSince = now
+                analytics.get().track(AnalyticsEvents.APP_BACKGROUND, props = mapOf("foreground_seconds" to (now - frontSince) / 1000))
+                scope.launch { runCatching { analytics.get().flush() } }
+            }
+
+            override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) = Unit
+            override fun onActivityResumed(activity: Activity) = Unit
+            override fun onActivityPaused(activity: Activity) = Unit
+            override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) = Unit
+            override fun onActivityDestroyed(activity: Activity) = Unit
+        })
+    }
 }

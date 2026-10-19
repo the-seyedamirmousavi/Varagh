@@ -17,6 +17,8 @@ plugins {
 // ---------------------------------------------------------------------------------------------
 val useRemoteBackend: String = providers.gradleProperty("varagh.useRemoteBackend").getOrElse("false")
 val apiBaseUrl: String = providers.gradleProperty("varagh.apiBaseUrl").getOrElse("https://api.example.com/v1/")
+// Custom URI scheme the OpenID Connect providers redirect to (must match the redirect URI registered at the provider).
+val oidcRedirectScheme: String = providers.gradleProperty("varagh.oidcRedirectScheme").getOrElse("com.mid.varagh.oidc")
 
 android {
     namespace = "com.mid.varagh.core.data"
@@ -24,6 +26,7 @@ android {
     defaultConfig {
         buildConfigField("boolean", "USE_REMOTE_BACKEND", useRemoteBackend)
         buildConfigField("String", "API_BASE_URL", "\"$apiBaseUrl\"")
+        buildConfigField("String", "OIDC_REDIRECT_URI", "\"$oidcRedirectScheme:/oauth2redirect\"")
     }
 
     buildFeatures {
@@ -45,10 +48,12 @@ dependencies {
     implementation(libs.androidx.hilt.work)
     ksp(libs.androidx.hilt.compiler)
     implementation(libs.tink.android)
+    implementation(libs.pdfbox.android)
 
     // Repository tests run against a real in-memory Room database.
     testImplementation(libs.room.runtime)
     testImplementation(libs.room.ktx)
     testImplementation(libs.androidx.work.testing)
     testImplementation(libs.okhttp.mockwebserver)
+    testImplementation(libs.retrofit.kotlinx.serialization)
 }

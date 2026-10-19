@@ -11,16 +11,23 @@ import com.mid.varagh.core.domain.repository.BookFileRepository
 import com.mid.varagh.core.domain.repository.BookRepository
 import com.mid.varagh.core.domain.repository.BookmarkRepository
 import com.mid.varagh.core.domain.repository.UserPreferencesRepository
+import com.mid.varagh.core.domain.usecase.AnnotationSaveResult
+import com.mid.varagh.core.domain.usecase.GrantWriteAccessUseCase
+import com.mid.varagh.core.domain.usecase.ObserveAnnotationsUseCase
 import com.mid.varagh.core.domain.usecase.OpenBookUseCase
 import com.mid.varagh.core.domain.usecase.RecordReadingSessionUseCase
 import com.mid.varagh.core.domain.usecase.RelinkBookFileUseCase
+import com.mid.varagh.core.domain.usecase.SaveAnnotationsUseCase
 import com.mid.varagh.core.domain.usecase.SaveReadingProgressUseCase
 import com.mid.varagh.core.domain.usecase.ToggleBookmarkUseCase
 import com.mid.varagh.core.model.Bookmark
 import com.mid.varagh.core.model.UserPreferences
+import com.mid.varagh.core.model.isStoreDownload
+import com.mid.varagh.feature.reader.annotations.AnnotationSession
 import com.mid.varagh.feature.reader.navigation.ReaderRoute
 import com.mid.varagh.feature.reader.pdf.PdfDocument
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -49,6 +56,8 @@ data class ReaderUiState(
     /** Page sizes in PDF points; empty until measured. */
     val pageSizes: List<IntSize> = emptyList(),
     val bookmarks: List<Bookmark> = emptyList(),
+    /** A book downloaded from the store: screenshots and screen recording are blocked while it is open. */
+    val isProtected: Boolean = false,
 ) {
     val currentBookmark: Bookmark? get() = bookmarks.firstOrNull { it.page == currentPage }
 }
@@ -67,6 +76,9 @@ class ReaderViewModel @Inject constructor(
     private val files: BookFileRepository,
     private val preferencesRepository: UserPreferencesRepository,
     private val time: TimeProvider,
+    private val saveAnnotations: SaveAnnotationsUseCase,
+    private val observeAnnotations: ObserveAnnotationsUseCase,
+    private val grantWriteAccess: GrantWriteAccessUseCase,
 ) : ViewModel() {
 
     private val route = savedStateHandle.toRoute<ReaderRoute>()
@@ -81,6 +93,10 @@ class ReaderViewModel @Inject constructor(
     private val _document = MutableStateFlow<PdfDocument?>(null)
     val document: StateFlow<PdfDocument?> = _document.asStateFlow()
 
+    /** Annotation state of the open book; survives recomposition and configuration changes. */
+    val annotations = AnnotationSession()
+    private var savedAnnotationsJob: Job? = null
+
     private var saveJob: Job? = null
     private var sessionStart: Long? = null
     private val pagesThisSession = mutableSetOf<Int>()
@@ -92,12 +108,13 @@ class ReaderViewModel @Inject constructor(
         }
     }
 
-    private fun load() {
+    /** [keepPage] reopens the document at that page (after annotations were embedded into the file). */
+    private fun load(keepPage: Int? = null) {
         viewModelScope.launch {
             _uiState.update { it.copy(load = ReaderLoadState.Loading) }
             val result = runCatching {
                 val book = openBook(bookId) ?: throw VaraghException.NotFound("Book")
-                val savedPage = route.startPage.takeIf { it >= 0 }
+                val savedPage = keepPage ?: route.startPage.takeIf { it >= 0 }
                     ?: books.observeBook(bookId).first()?.progress?.currentPage ?: 0
                 val doc = opener.open(book.fileUri)
                 Triple(book, savedPage.coerceIn(0, (doc.pageCount - 1).coerceAtLeast(0)), doc)
@@ -117,9 +134,15 @@ class ReaderViewModel @Inject constructor(
                         pageCount = doc.pageCount,
                         initialPage = page,
                         currentPage = page,
+                        isProtected = book.isStoreDownload,
                     )
                 }
                 pagesThisSession += page
+                if (savedAnnotationsJob == null) {
+                    // Store downloads keep all their annotations inside the app, personal books only their notes
+                    // (everything else is drawn into the file); either way we draw what is saved here.
+                    savedAnnotationsJob = launch { observeAnnotations(bookId).collect { annotations.saved = it } }
+                }
                 launch {
                     val sizes = runCatching { doc.allPageSizes() }.getOrDefault(emptyList())
                     _uiState.update { it.copy(pageSizes = sizes) }
@@ -131,6 +154,45 @@ class ReaderViewModel @Inject constructor(
     }
 
     fun retry() = load()
+
+    /** Saves the pending annotation changes: into the file (personal books) or the app (store downloads). */
+    fun onSaveAnnotations() {
+        if (annotations.saving || !annotations.hasChanges) return
+        viewModelScope.launch {
+            annotations.saving = true
+            try {
+                val result = saveAnnotations(bookId, annotations.pending.toList(), annotations.erasedSavedIds.toSet())
+                if (result == AnnotationSaveResult.SAVED_TO_FILE) annotations.markSavedToFile() else annotations.commitInApp()
+                annotations.lastSavedToFile = result == AnnotationSaveResult.SAVED_TO_FILE
+                annotations.saveCount++
+                // The file changed under the renderer: reopen it at the same page to show the embedded annotations.
+                if (result == AnnotationSaveResult.SAVED_TO_FILE) load(keepPage = _uiState.value.currentPage)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: VaraghException.WriteAccessRequired) {
+                annotations.needsWriteAccess = true
+            } catch (e: Exception) {
+                annotations.error = e
+            } finally {
+                annotations.saving = false
+            }
+        }
+    }
+
+    /** The reader picked the book file again with write access: unlock saving and retry the save. */
+    fun onWriteAccessPicked(fileUri: String) {
+        annotations.needsWriteAccess = false
+        viewModelScope.launch {
+            try {
+                grantWriteAccess(bookId, fileUri)
+                onSaveAnnotations()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                annotations.error = e
+            }
+        }
+    }
 
     /** The user picked the moved file again; check it's the same book and reopen. */
     fun relink(fileUri: String) {

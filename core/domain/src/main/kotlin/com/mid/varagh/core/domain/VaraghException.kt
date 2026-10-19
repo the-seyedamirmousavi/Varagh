@@ -11,10 +11,26 @@ sealed class VaraghException(message: String? = null, cause: Throwable? = null) 
     /** Server returned an unexpected error. */
     class Server(val code: Int, cause: Throwable? = null) : VaraghException("Server error $code", cause)
 
-    /** Request rejected by the server, e.g. username taken (HTTP 409/422). */
-    class Rejected(val code: Int, val serverMessage: String?) : VaraghException(serverMessage ?: "Rejected ($code)")
+    /**
+     * Request rejected by the server, e.g. username taken (HTTP 409/422). [errorCode] is the
+     * server's stable machine-readable code (e.g. ALREADY_OWNED), null if it sent none.
+     */
+    class Rejected(val code: Int, val serverMessage: String?, val errorCode: String? = null) :
+        VaraghException(serverMessage ?: "Rejected ($code)")
 
-    class NotFound(what: String) : VaraghException("$what not found")
+    /** HTTP 403: signed in but not allowed, e.g. NOT_ENTITLED for a book the reader has not bought. */
+    class Forbidden(val errorCode: String?) : VaraghException("Forbidden")
+
+    class NotFound(what: String, val errorCode: String? = null) : VaraghException("$what not found")
+
+    /** The book was downloaded from the store and must stay inside the app (no export or copy). */
+    class ProtectedContent : VaraghException("This book can only be read inside the app")
+
+    /** The app may read this book's file but not rewrite it; the reader has to grant write access. */
+    class WriteAccessRequired : VaraghException("Saving needs write access to the file")
+
+    /** A downloaded file did not match the checksum the server announced; it was discarded. */
+    class CorruptDownload : VaraghException("Downloaded file failed verification")
 
     /** Called a server-only feature while USE_REMOTE_BACKEND is false. */
     class FeatureUnavailable(feature: String) : VaraghException("$feature requires the remote backend")

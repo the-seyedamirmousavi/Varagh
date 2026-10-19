@@ -3,6 +3,8 @@ package com.mid.varagh.feature.reader
 import android.content.ComponentCallbacks2
 import android.content.res.Configuration
 import android.view.WindowManager
+import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -30,6 +32,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -46,6 +49,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -64,10 +68,21 @@ import com.mid.varagh.core.designsystem.reading.warmFilter
 import com.mid.varagh.core.designsystem.theme.VaraghDimens
 import com.mid.varagh.core.designsystem.theme.VaraghSpacing
 import com.mid.varagh.core.domain.VaraghException
+import com.mid.varagh.core.model.AnnotationKind
 import com.mid.varagh.core.model.Bookmark
+import com.mid.varagh.core.model.PageAnnotation
 import com.mid.varagh.core.model.ReadingMode
 import com.mid.varagh.core.model.UserPreferences
+import com.mid.varagh.feature.reader.annotations.AnnotateEntryButton
+import com.mid.varagh.feature.reader.annotations.AnnotationSession
+import com.mid.varagh.feature.reader.annotations.AnnotationToolbar
+import com.mid.varagh.feature.reader.annotations.NoteEditorDialog
+import com.mid.varagh.feature.reader.annotations.NoteRequest
+import com.mid.varagh.feature.reader.annotations.OpenDocumentForWrite
+import com.mid.varagh.feature.reader.annotations.UnsavedChangesDialog
+import com.mid.varagh.feature.reader.annotations.WriteAccessDialog
 import com.mid.varagh.feature.reader.pdf.PdfDocument
+import java.util.UUID
 import com.mid.varagh.core.designsystem.R as DesignR
 
 @Composable
@@ -95,6 +110,10 @@ internal fun ReaderScreenRoute(
         context.registerComponentCallbacks(callbacks)
         onDispose { context.unregisterComponentCallbacks(callbacks) }
     }
+    SecureWindow(state.isProtected)
+    val writeAccessPicker = rememberLauncherForActivityResult(OpenDocumentForWrite()) { uri ->
+        if (uri != null) viewModel.onWriteAccessPicked(uri.toString()) else viewModel.annotations.needsWriteAccess = false
+    }
     val relinkPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         uri?.let { viewModel.relink(it.toString()) }
     }
@@ -112,6 +131,9 @@ internal fun ReaderScreenRoute(
         onEditBookmark = viewModel::onEditBookmark,
         onDeleteBookmark = viewModel::onDeleteBookmark,
         onPreferencesChange = viewModel::updatePreferences,
+        annotations = viewModel.annotations,
+        onSaveAnnotations = viewModel::onSaveAnnotations,
+        onPickFileForWriteAccess = { writeAccessPicker.launch(null) },
     )
 }
 
@@ -129,6 +151,9 @@ internal fun ReaderScreen(
     onEditBookmark: (Bookmark, String) -> Unit,
     onDeleteBookmark: (Bookmark) -> Unit,
     onPreferencesChange: ((UserPreferences) -> UserPreferences) -> Unit,
+    annotations: AnnotationSession? = null,
+    onSaveAnnotations: () -> Unit = {},
+    onPickFileForWriteAccess: () -> Unit = {},
 ) {
     when (val load = state.load) {
         ReaderLoadState.Loading -> Scaffold(topBar = { ReaderPlainTopBar(state.title, onBack) }) { padding ->
@@ -160,6 +185,9 @@ internal fun ReaderScreen(
                 onEditBookmark = onEditBookmark,
                 onDeleteBookmark = onDeleteBookmark,
                 onPreferencesChange = onPreferencesChange,
+                annotations = annotations,
+                onSaveAnnotations = onSaveAnnotations,
+                onPickFileForWriteAccess = onPickFileForWriteAccess,
             )
         }
     }
@@ -187,6 +215,9 @@ private fun ReadyReader(
     onEditBookmark: (Bookmark, String) -> Unit,
     onDeleteBookmark: (Bookmark) -> Unit,
     onPreferencesChange: ((UserPreferences) -> UserPreferences) -> Unit,
+    annotations: AnnotationSession?,
+    onSaveAnnotations: () -> Unit,
+    onPickFileForWriteAccess: () -> Unit,
 ) {
     var controlsVisible by rememberSaveable { mutableStateOf(true) }
     var showSettings by rememberSaveable { mutableStateOf(false) }
@@ -194,6 +225,31 @@ private fun ReadyReader(
     var showGoTo by rememberSaveable { mutableStateOf(false) }
     var noteFor by remember { mutableStateOf<NoteTarget?>(null) }
     var jump by remember { mutableStateOf<JumpRequest?>(null) }
+    var noteRequest by remember { mutableStateOf<NoteRequest?>(null) }
+    var showUnsaved by remember { mutableStateOf(false) }
+    var leaveAfterSave by remember { mutableStateOf(false) }
+    val context = LocalContext.current
+    val guardedBack = { if (annotations?.hasChanges == true) showUnsaved = true else onBack() }
+    BackHandler(enabled = annotations?.hasChanges == true) { showUnsaved = true }
+    if (annotations != null) {
+        LaunchedEffect(annotations.saveCount) {
+            if (annotations.saveCount > 0) {
+                Toast.makeText(
+                    context,
+                    if (annotations.lastSavedToFile) R.string.annotation_saved_file else R.string.annotation_saved_app,
+                    Toast.LENGTH_SHORT,
+                ).show()
+                if (leaveAfterSave) onBack()
+            }
+        }
+        LaunchedEffect(annotations.error) {
+            annotations.error?.let {
+                leaveAfterSave = false
+                Toast.makeText(context, errorMessageRes(it), Toast.LENGTH_LONG).show()
+                annotations.error = null
+            }
+        }
+    }
     val palette = ReadingPalette.forTheme(preferences.readingTheme, preferences.customReadingColors)
     // Switching layout mid-book continues from the current page, not from where the book was opened.
     val startPage = remember(preferences.readingMode) { state.currentPage }
@@ -217,6 +273,8 @@ private fun ReadyReader(
                 onJumpHandled = { jump = null },
                 onPageChanged = onPageChanged,
                 onTap = { controlsVisible = !controlsVisible },
+                annotations = annotations,
+                onNote = { noteRequest = it },
             )
             ReadingMode.HORIZONTAL_PAGED -> PagedReader(
                 document = document,
@@ -228,6 +286,8 @@ private fun ReadyReader(
                 onJumpHandled = { jump = null },
                 onPageChanged = onPageChanged,
                 onTap = { controlsVisible = !controlsVisible },
+                annotations = annotations,
+                onNote = { noteRequest = it },
             )
         }
 
@@ -240,7 +300,7 @@ private fun ReadyReader(
             ReaderTopControls(
                 title = state.title,
                 bookmarked = state.currentBookmark != null,
-                onBack = onBack,
+                onBack = guardedBack,
                 onToggleBookmark = onToggleBookmark,
                 onEditNote = { noteFor = NoteTarget.Current(state.currentBookmark?.note.orEmpty()) },
                 onShowBookmarks = { showBookmarks = true },
@@ -262,6 +322,82 @@ private fun ReadyReader(
                 },
                 onGoToPage = { showGoTo = true },
             )
+        }
+        if (annotations != null) {
+            if (annotations.active) {
+                AnnotationToolbar(
+                    session = annotations,
+                    onSave = onSaveAnnotations,
+                    onDiscard = { annotations.discard() },
+                    onClose = { if (annotations.hasChanges) showUnsaved = true else annotations.active = false },
+                    modifier = Modifier.align(Alignment.BottomCenter),
+                )
+            } else {
+                AnimatedVisibility(
+                    visible = controlsVisible,
+                    enter = fadeIn(),
+                    exit = fadeOut(),
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .navigationBarsPadding()
+                        .padding(end = VaraghSpacing.Large, bottom = ANNOTATE_BUTTON_BOTTOM),
+                ) {
+                    AnnotateEntryButton(onClick = { annotations.active = true })
+                }
+            }
+        }
+    }
+
+    if (annotations != null) {
+        noteRequest?.let { request ->
+            val existing = request.existing
+            NoteEditorDialog(
+                initial = existing?.text.orEmpty(),
+                editable = annotations.active,
+                canDelete = annotations.active && existing != null,
+                onSave = { text ->
+                    if (existing != null) annotations.erase(existing)
+                    val at = request.position ?: existing?.point
+                    if (at != null && text.isNotBlank()) {
+                        annotations.add(
+                            PageAnnotation(
+                                id = UUID.randomUUID().toString(),
+                                page = existing?.page ?: state.currentPage,
+                                kind = AnnotationKind.NOTE,
+                                color = existing?.color ?: annotations.color,
+                                point = at,
+                                text = text,
+                                createdAt = System.currentTimeMillis(),
+                            ),
+                        )
+                    }
+                    noteRequest = null
+                },
+                onDelete = {
+                    existing?.let(annotations::erase)
+                    noteRequest = null
+                },
+                onDismiss = { noteRequest = null },
+            )
+        }
+        if (showUnsaved) {
+            UnsavedChangesDialog(
+                onSave = {
+                    showUnsaved = false
+                    leaveAfterSave = true
+                    onSaveAnnotations()
+                },
+                onDiscard = {
+                    showUnsaved = false
+                    annotations.discard()
+                    annotations.active = false
+                    onBack()
+                },
+                onKeepEditing = { showUnsaved = false },
+            )
+        }
+        if (annotations.needsWriteAccess) {
+            WriteAccessDialog(onAllow = onPickFileForWriteAccess, onDismiss = { annotations.needsWriteAccess = false; leaveAfterSave = false })
         }
     }
 
@@ -426,6 +562,20 @@ private fun ReaderBottomControls(
     }
 }
 
+/**
+ * FLAG_SECURE for books downloaded from the store: the system blocks screenshots and screen
+ * recording and hides the page in the recent-apps preview. The flag is removed when the reader
+ * closes, so personal books and the rest of the app are not affected.
+ */
+@Composable
+private fun SecureWindow(secure: Boolean) {
+    val window = LocalActivity.current?.window ?: return
+    DisposableEffect(window, secure) {
+        if (secure) window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        onDispose { if (secure) window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE) }
+    }
+}
+
 @Composable
 private fun KeepScreenOn(enabled: Boolean) {
     val view = LocalView.current
@@ -464,3 +614,6 @@ private fun ImmersiveMode(immersive: Boolean) {
 }
 
 private const val CONTROLS_ALPHA = 0.96f
+
+/** Keeps the annotate button above the page slider. */
+private val ANNOTATE_BUTTON_BOTTOM = 110.dp

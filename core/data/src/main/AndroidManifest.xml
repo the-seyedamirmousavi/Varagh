@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <!-- Serves encrypted store downloads to this app only: not exported, no URI permission grants. -->
+        <provider
+            android:name="com.mid.varagh.core.data.store.ProtectedContentProvider"
+            android:authorities="${applicationId}.protected"
+            android:exported="false"
+            android:grantUriPermissions="false" />
+    </application>
+</manifest>

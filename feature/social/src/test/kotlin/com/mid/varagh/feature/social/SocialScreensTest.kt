@@ -1,5 +1,6 @@
 package com.mid.varagh.feature.social
 
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasAnyAncestor
@@ -9,13 +10,17 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.mid.varagh.core.designsystem.theme.VaraghTheme
 import com.mid.varagh.core.domain.VaraghException
+import com.mid.varagh.core.model.AppConfig
 import com.mid.varagh.core.model.BookMeta
 import com.mid.varagh.core.model.FeedItem
 import com.mid.varagh.core.model.FeedItemType
+import com.mid.varagh.core.model.LoginMethods
+import com.mid.varagh.core.model.OidcProviderInfo
 import com.mid.varagh.core.model.PublicReader
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -94,11 +99,87 @@ class SocialScreensTest {
         assertEquals("reader@example.com", submitted?.first)
     }
 
+    private val phoneConfig = AppConfig(
+        loginMethods = LoginMethods(password = true, phone = true, oidc = true),
+        oidcProviders = listOf(OidcProviderInfo("google", "Google", "https://accounts.google.com", "client-1")),
+    )
+
+    @Test
+    fun login_phoneStep_sendsTheCode_andOffersEmailAndProviders() {
+        var requested: String? = null
+        var method: LoginMethod? = null
+        var provider: String? = null
+        rule.setContent {
+            VaraghTheme {
+                LoginScreen(
+                    state = LoginUiState(config = phoneConfig, method = LoginMethod.PHONE),
+                    onBack = {}, onModeChange = {}, onSubmit = { _, _, _ -> },
+                    onMethodChange = { method = it }, onRequestCode = { requested = it }, onProviderSignIn = { provider = it.id },
+                )
+            }
+        }
+        rule.onNodeWithTag("login_send_code").assertIsNotEnabled()
+        rule.onNode(hasSetTextAction() and hasAnyAncestor(hasTestTag("login_phone"))).performTextInput("09123456789")
+        rule.onNodeWithTag("login_send_code").assertIsEnabled().performClick()
+        assertEquals("09123456789", requested)
+        rule.onNodeWithTag("login_switch_method").performClick()
+        assertEquals(LoginMethod.EMAIL, method)
+        rule.onNodeWithTag("login_provider_google").performScrollTo().performClick()
+        assertEquals("google", provider)
+    }
+
+    @Test
+    fun login_codeStep_verifiesTheCode_andResendWaitsForTheCountdown() {
+        var verified: String? = null
+        var resent: String? = null
+        var changed = 0
+        val state = mutableStateOf(LoginUiState(config = phoneConfig, method = LoginMethod.PHONE, phoneStep = PhoneStep.ENTER_CODE, phone = "09123456789", resendIn = 42))
+        rule.setContent {
+            VaraghTheme {
+                LoginScreen(
+                    state = state.value, onBack = {}, onModeChange = {}, onSubmit = { _, _, _ -> },
+                    onRequestCode = { resent = it }, onVerifyCode = { verified = it }, onChangeNumber = { changed++ },
+                )
+            }
+        }
+        rule.onNodeWithTag("login_code_sent").assertExists()
+        rule.onNodeWithTag("login_verify").assertIsNotEnabled()
+        rule.onNodeWithTag("login_resend").assertIsNotEnabled()
+        rule.onNode(hasSetTextAction() and hasAnyAncestor(hasTestTag("login_code"))).performTextInput("123456")
+        rule.onNodeWithTag("login_verify").assertIsEnabled().performClick()
+        assertEquals("123456", verified)
+        state.value = state.value.copy(resendIn = 0)
+        rule.onNodeWithTag("login_resend").assertIsEnabled().performClick()
+        assertEquals("09123456789", resent)
+        rule.onNodeWithTag("login_change_number").performClick()
+        assertEquals(1, changed)
+    }
+
+    @Test
+    fun login_explainsPhoneErrorsInPersian() {
+        rule.setContent {
+            VaraghTheme {
+                LoginScreen(
+                    state = LoginUiState(
+                        config = phoneConfig, method = LoginMethod.PHONE, phoneStep = PhoneStep.ENTER_CODE, phone = "0912",
+                        error = VaraghException.Rejected(401, "The code is wrong or has expired", "INVALID_CODE"),
+                    ),
+                    onBack = {}, onModeChange = {}, onSubmit = { _, _, _ -> },
+                )
+            }
+        }
+        rule.onNodeWithText("کد اشتباه است یا منقضی شده.").assertExists()
+    }
+
     @Test
     fun loginValidation() {
         assertTrue(LoginViewModel.isValid(false, "a@b.co", "12345678", ""))
         assertFalse(LoginViewModel.isValid(false, "not-an-email", "12345678", ""))
         assertFalse(LoginViewModel.isValid(true, "a@b.co", "12345678", "AB"))
+        assertTrue(LoginViewModel.isValidPhone("۰۹۱۲ ۳۴۵ ۶۷۸۹"))
+        assertTrue(LoginViewModel.isValidPhone("+98 912 345 6789"))
+        assertFalse(LoginViewModel.isValidPhone("12345"))
+        assertEquals("09123456789", LoginViewModel.normalizeDigits("۰۹۱۲۳۴۵۶۷۸۹"))
         assertTrue(LoginViewModel.isValid(true, "a@b.co", "12345678", "amir.m_1"))
     }
 }

@@ -8,6 +8,7 @@ import com.mid.varagh.core.domain.repository.BookRepository
 import com.mid.varagh.core.domain.repository.BookmarkRepository
 import com.mid.varagh.core.domain.repository.ReadingSessionRepository
 import com.mid.varagh.core.domain.usecase.DeleteBookUseCase
+import com.mid.varagh.core.domain.usecase.ExportBookCopyUseCase
 import com.mid.varagh.core.domain.usecase.ObserveReadingStatsUseCase
 import com.mid.varagh.core.domain.usecase.SetBookRatingUseCase
 import com.mid.varagh.core.domain.usecase.SetBookStatusUseCase
@@ -77,6 +78,7 @@ data class BookDetailUiState(
 
 sealed interface BookDetailEvent {
     data object Deleted : BookDetailEvent
+    data object Exported : BookDetailEvent
     data class Failed(val error: Throwable) : BookDetailEvent
 }
 
@@ -90,6 +92,7 @@ class BookDetailViewModel @Inject constructor(
     private val setRating: SetBookRatingUseCase,
     private val updateDetails: UpdateBookDetailsUseCase,
     private val deleteBook: DeleteBookUseCase,
+    private val exportCopy: ExportBookCopyUseCase,
 ) : ViewModel() {
 
     val bookId: Long = savedStateHandle.toRoute<BookDetailRoute>().bookId
@@ -111,6 +114,11 @@ class BookDetailViewModel @Inject constructor(
     fun onRating(rating: Int?) = launchSafely { setRating(bookId, rating) }
 
     fun onSaveDetails(title: String, author: String?) = launchSafely { updateDetails(bookId, title, author) }
+
+    fun onExportCopy(destinationUri: String) = launchSafely {
+        exportCopy(bookId, destinationUri)
+        events.send(BookDetailEvent.Exported)
+    }
 
     fun onDelete() = launchSafely {
         deleteBook(bookId)

@@ -86,7 +86,24 @@ clear, localized error states with retry.
 ### API contract
 
 [`docs/api-contract.yaml`](docs/api-contract.yaml) (OpenAPI 3) describes every endpoint the app
-uses, so the backend (planned: Spring Boot + JWT) can be built independently.
+uses. The server that implements it, plus the store, purchases, protected downloads, SMS/OpenID
+Connect sign-in and usage analytics, is [`backend-laravel/`](backend-laravel/README.md) (Laravel 12; it replaces
+the earlier Spring Boot server in `backend/`).
+
+### Sign-in switch, login methods and usage analytics (remote builds)
+
+`GET /v1/config` tells the app what the server wants: `loginRequired` (false in version 1: free books can be
+downloaded without an account), which sign-in methods are on (phone + SMS code, OpenID Connect, e-mail) and the
+OpenID Connect providers. The sign-in screen shows only what the server offers.
+
+OpenID Connect signs in through the system browser (authorization code + PKCE) and redirects to
+`<scheme>:/oauth2redirect`; the scheme is a build property and must match the redirect URI registered at the
+provider: `-Pvaragh.oidcRedirectScheme=com.mid.varagh.oidc` (default).
+
+Usage analytics (how often the app is opened, what a new reader does first, screens, searches, titles of books added
+or downloaded) are queued on the device and sent in batches; Settings has a switch that turns them off and erases
+what the server holds. Event names are in `AnalyticsEvents`; the admin reads them from the server
+(`/v1/admin/analytics/*`, CSV export).
 
 ## Building
 

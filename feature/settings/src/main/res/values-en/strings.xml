@@ -29,6 +29,4 @@
 
     <string name="settings_section_about">About Varagh</string>
     <string name="settings_version">Version</string>
-    <string name="settings_privacy">Privacy</string>
-    <string name="settings_privacy_summary">Your PDF files never leave your phone.</string>
 </resources>

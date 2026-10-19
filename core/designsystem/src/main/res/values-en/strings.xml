@@ -27,6 +27,8 @@
     <string name="error_file_unavailable">Can\'t open the file. It may have been moved or deleted.</string>
     <string name="error_invalid_file">This file isn\'t a readable PDF (it may be password-protected or damaged).</string>
     <string name="error_different_file">This file is not the same book as the one in your library.</string>
+    <string name="error_protected_content">This book was downloaded from the store and can only be read inside the app; it cannot be copied or exported.</string>
+    <string name="error_write_access">Saving changes to the file itself needs write access.</string>
     <string name="error_invalid_backup">This isn\'t a valid Varagh backup.</string>
 
     <plurals name="pages_count">

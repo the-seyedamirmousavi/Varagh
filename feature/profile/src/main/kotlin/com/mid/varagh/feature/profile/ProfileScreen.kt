@@ -148,7 +148,7 @@ internal fun ProfileScreen(
                 .padding(VaraghSpacing.ScreenGutter),
             verticalArrangement = Arrangement.spacedBy(VaraghSpacing.CardGap),
         ) {
-            AppearAnimated(0) { HeaderCard(state, onPickAvatar, onEdit = { editing = true }) }
+            AppearAnimated(0) { HeaderCard(state, onPickAvatar, onEdit = { editing = true }, showUsername = flags.isPublicProfileEnabled) }
             AppearAnimated(1) { CurrentlyReadingCard(state, onOpenBook, onOpenLibrary, onShare) }
             if (flags.isPublicProfileEnabled) {
                 AppearAnimated(2) { PublicProfileCard(state.profile.isPublic, onPublicChange) }
@@ -161,6 +161,7 @@ internal fun ProfileScreen(
     if (editing) {
         EditProfileDialog(
             profile = state.profile,
+            showUsername = flags.isPublicProfileEnabled,
             onSave = { name, username, bio ->
                 editing = false
                 onSaveProfile(name, username, bio)
@@ -171,7 +172,7 @@ internal fun ProfileScreen(
 }
 
 @Composable
-private fun HeaderCard(state: ProfileUiState, onPickAvatar: () -> Unit, onEdit: () -> Unit) {
+private fun HeaderCard(state: ProfileUiState, onPickAvatar: () -> Unit, onEdit: () -> Unit, showUsername: Boolean) {
     val profile = state.profile
     val locale = currentLocale()
     VaraghCard(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -194,7 +195,7 @@ private fun HeaderCard(state: ProfileUiState, onPickAvatar: () -> Unit, onEdit: 
                 .padding(top = VaraghSpacing.Medium)
                 .testTag("profile_name"),
         )
-        if (profile.username.isNotBlank()) {
+        if (showUsername && profile.username.isNotBlank()) {
             Text(
                 "@${profile.username}",
                 style = MaterialTheme.typography.bodyLarge.copy(textDirection = TextDirection.Ltr),
@@ -362,7 +363,7 @@ private fun AccountCard(auth: AuthState?, onSignIn: () -> Unit, onLogout: () -> 
 }
 
 @Composable
-private fun EditProfileDialog(profile: UserProfile, onSave: (String, String, String) -> Unit, onDismiss: () -> Unit) {
+private fun EditProfileDialog(profile: UserProfile, showUsername: Boolean, onSave: (String, String, String) -> Unit, onDismiss: () -> Unit) {
     var name by rememberSaveable { mutableStateOf(profile.displayName) }
     var username by rememberSaveable { mutableStateOf(profile.username) }
     var bio by rememberSaveable { mutableStateOf(profile.bio) }
@@ -379,15 +380,18 @@ private fun EditProfileDialog(profile: UserProfile, onSave: (String, String, Str
                     singleLine = true,
                     modifier = Modifier.testTag("field_name"),
                 )
-                OutlinedTextField(
-                    value = username,
-                    onValueChange = { username = it.take(USERNAME_INPUT_LIMIT) },
-                    label = { Text(stringResource(R.string.profile_field_username)) },
-                    supportingText = { Text(stringResource(R.string.profile_username_hint)) },
-                    isError = !usernameValid,
-                    singleLine = true,
-                    textStyle = MaterialTheme.typography.bodyLarge.copy(textDirection = TextDirection.Ltr),
-                )
+                // the handle belongs to public profiles, which this version does not have
+                if (showUsername) {
+                    OutlinedTextField(
+                        value = username,
+                        onValueChange = { username = it.take(USERNAME_INPUT_LIMIT) },
+                        label = { Text(stringResource(R.string.profile_field_username)) },
+                        supportingText = { Text(stringResource(R.string.profile_username_hint)) },
+                        isError = !usernameValid,
+                        singleLine = true,
+                        textStyle = MaterialTheme.typography.bodyLarge.copy(textDirection = TextDirection.Ltr),
+                    )
+                }
                 OutlinedTextField(
                     value = bio,
                     onValueChange = { bio = it.take(ProfileViewModel.MAX_BIO) },
@@ -397,7 +401,7 @@ private fun EditProfileDialog(profile: UserProfile, onSave: (String, String, Str
             }
         },
         confirmButton = {
-            TextButton(enabled = usernameValid, onClick = { onSave(name, username, bio) }, modifier = Modifier.testTag("save_profile")) {
+            TextButton(enabled = usernameValid || !showUsername, onClick = { onSave(name, username, bio) }, modifier = Modifier.testTag("save_profile")) {
                 Text(stringResource(DesignR.string.common_save))
             }
         },

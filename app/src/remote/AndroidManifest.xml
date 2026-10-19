@@ -4,4 +4,21 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+
+    <application>
+        <!-- OpenID Connect providers send the reader back here after sign-in; the scheme is the
+             varagh.oidcRedirectScheme Gradle property and must match the redirect URI registered at the provider. -->
+        <activity
+            android:name=".OidcRedirectActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="${oidcRedirectScheme}" />
+            </intent-filter>
+        </activity>
+    </application>
 </manifest>

@@ -26,6 +26,8 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -61,6 +63,7 @@ import com.mid.varagh.core.designsystem.theme.VaraghPillShape
 import com.mid.varagh.core.designsystem.theme.VaraghSpacing
 import com.mid.varagh.core.model.Book
 import com.mid.varagh.core.model.ReadingStatus
+import com.mid.varagh.core.model.isStoreDownload
 import kotlin.math.roundToInt
 import com.mid.varagh.core.designsystem.R as DesignR
 
@@ -79,8 +82,13 @@ internal fun BookDetailScreenRoute(
             when (event) {
                 BookDetailEvent.Deleted -> onBack()
                 is BookDetailEvent.Failed -> snackbar.showSnackbar(context.getString(errorMessageRes(event.error)))
+                BookDetailEvent.Exported -> snackbar.showSnackbar(context.getString(R.string.detail_export_done))
             }
         }
+    }
+    // "Save a copy" lets the reader pick any folder; it is only offered for books they imported themselves.
+    val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) { uri ->
+        if (uri != null) viewModel.onExportCopy(uri.toString())
     }
     BookDetailScreen(
         state = state,
@@ -92,6 +100,10 @@ internal fun BookDetailScreenRoute(
         onSaveDetails = viewModel::onSaveDetails,
         onDelete = viewModel::onDelete,
         readersOfBook = readersOfBook,
+        onExportCopy = {
+            val name = state.book?.book?.title.orEmpty().replace(Regex("[\\/:*?\"<>|]"), " ").trim().ifBlank { "book" }
+            exportLauncher.launch("$name.pdf")
+        },
     )
 }
 
@@ -106,6 +118,7 @@ internal fun BookDetailScreen(
     onSaveDetails: (String, String?) -> Unit,
     onDelete: () -> Unit,
     readersOfBook: (@Composable (remoteBookId: String) -> Unit)? = null,
+    onExportCopy: (() -> Unit)? = null,
 ) {
     var editing by rememberSaveable { mutableStateOf(false) }
     var confirmDelete by rememberSaveable { mutableStateOf(false) }
@@ -119,6 +132,11 @@ internal fun BookDetailScreen(
                 backContentDescription = stringResource(DesignR.string.common_back),
                 actions = {
                     if (item != null) {
+                        if (onExportCopy != null && !item.book.isStoreDownload) {
+                            IconButton(onClick = onExportCopy, modifier = Modifier.testTag("export_book")) {
+                                Icon(VaraghIcons.Export, contentDescription = stringResource(R.string.detail_export))
+                            }
+                        }
                         IconButton(onClick = { editing = true }) {
                             Icon(VaraghIcons.Edit, contentDescription = stringResource(R.string.detail_edit))
                         }

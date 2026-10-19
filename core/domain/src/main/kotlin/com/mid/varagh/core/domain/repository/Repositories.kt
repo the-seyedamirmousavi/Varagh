@@ -1,5 +1,6 @@
 package com.mid.varagh.core.domain.repository
 
+import com.mid.varagh.core.domain.VaraghException
 import com.mid.varagh.core.model.AuthState
 import com.mid.varagh.core.model.Book
 import com.mid.varagh.core.model.BookMeta
@@ -34,6 +35,9 @@ interface BookRepository {
     suspend fun updateMetadata(bookId: Long, title: String, author: String?)
     suspend fun updateFileInfo(bookId: Long, pageCount: Int, coverPath: String?)
     suspend fun updateFileUri(bookId: Long, fileUri: String)
+
+    /** The book's file was rewritten in place: record its new SHA-256 and page count. */
+    suspend fun updateFileContent(bookId: Long, fileHash: String, pageCount: Int)
 
     /** Sets the status; `finishedAt` is set when moving to FINISHED and cleared otherwise. */
     suspend fun setStatus(bookId: Long, status: ReadingStatus)
@@ -77,6 +81,16 @@ interface AuthRepository {
     suspend fun login(email: String, password: String)
     suspend fun register(username: String, email: String, password: String)
     suspend fun logout()
+
+    /** Sends a sign-in code by SMS to [phone] (any common way of writing a mobile number). */
+    suspend fun requestPhoneCode(phone: String): Unit = throw VaraghException.FeatureUnavailable("Phone sign-in")
+
+    /** Signs in with the SMS code; the account is created on first use. */
+    suspend fun verifyPhoneCode(phone: String, code: String): Unit = throw VaraghException.FeatureUnavailable("Phone sign-in")
+
+    /** Signs in with an OpenID Connect ID token obtained from [provider] (e.g. "google"). */
+    suspend fun signInWithIdToken(provider: String, idToken: String, nonce: String?): Unit =
+        throw VaraghException.FeatureUnavailable("Identity provider sign-in")
 }
 
 /**

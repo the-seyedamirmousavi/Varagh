@@ -21,6 +21,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -54,16 +55,36 @@ import com.mid.varagh.feature.social.ReadersOfBookSection
 import com.mid.varagh.feature.social.navigation.navigateToLogin
 import com.mid.varagh.feature.social.navigation.navigateToPublicProfile
 import com.mid.varagh.feature.social.navigation.socialScreens
+import com.mid.varagh.feature.store.navigation.storeScreens
 import com.mid.varagh.navigation.TopLevelDestination
 
 @Composable
 fun VaraghApp(
     featureFlags: FeatureFlags,
     navController: NavHostController = rememberNavController(),
+    /** Called with a stable screen name whenever the reader lands on a new screen (usage analytics). */
+    onScreenViewed: (String) -> Unit = {},
+    /** Richer form of [onScreenViewed]: where the reader came from, how often they were here and how long they stayed before. */
+    onScreenChanged: (ScreenChange) -> Unit = {},
+    /** A bottom-bar tab was tapped (tab, from, reselect). */
+    onTabSelected: (tab: String, from: String?, reselect: Boolean) -> Unit = { _, _, _ -> },
+    /** Library ids of PDFs opened from outside the app ("Open with"); each is shown in the reader. */
+    openBookRequests: kotlinx.coroutines.flow.Flow<Long> = kotlinx.coroutines.flow.emptyFlow(),
 ) {
     val destinations = remember(featureFlags) { TopLevelDestination.visible(featureFlags) }
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentDestination = backStackEntry?.destination
+    LaunchedEffect(openBookRequests) {
+        openBookRequests.collect { navController.navigateToReader(it) }
+    }
+    val tracker = remember { ScreenTracker() }
+    LaunchedEffect(currentDestination?.route) {
+        currentDestination?.route?.let { route ->
+            val name = screenName(route)
+            onScreenViewed(name)
+            tracker.enter(name, System.currentTimeMillis())?.let(onScreenChanged)
+        }
+    }
     // The reader is immersive: no bottom bar.
     val showBottomBar = currentDestination == null ||
         destinations.any { currentDestination.isOnTopLevel(it) }
@@ -75,7 +96,10 @@ fun VaraghApp(
                 VaraghBottomBar(
                     destinations = destinations,
                     isSelected = { currentDestination.isOnTopLevel(it) },
-                    onNavigate = { navController.navigateToTopLevel(it) },
+                    onNavigate = {
+                        onTabSelected(screenNameOfTab(it), tracker.current, currentDestination.isOnTopLevel(it))
+                        navController.navigateToTopLevel(it)
+                    },
                 )
             }
         },
@@ -116,9 +140,49 @@ fun VaraghApp(
                 )
                 socialScreens(featureFlags, navController)
                 settingsScreens()
+                storeScreens(
+                    featureFlags = featureFlags,
+                    navController = navController,
+                    onOpenReader = { navController.navigateToReader(it) },
+                    onSignIn = { if (featureFlags.isAuthEnabled) navController.navigateToLogin() },
+                )
             }
         }
     }
+}
+
+private fun screenNameOfTab(destination: TopLevelDestination): String = screenName(destination.routeClass.java.name)
+
+/** One move between screens, as reported to usage analytics. */
+data class ScreenChange(val screen: String, val from: String?, val visit: Int, val secondsOnFrom: Long?)
+
+/** Remembers the current screen, when it was entered and how often each screen was visited since the app opened. */
+internal class ScreenTracker {
+    var current: String? = null
+        private set
+    private var enteredAt = 0L
+    private val visits = mutableMapOf<String, Int>()
+
+    /** Returns the change, or null when [screen] is the one already shown. */
+    fun enter(screen: String, now: Long): ScreenChange? {
+        if (screen == current) return null
+        val from = current
+        val seconds = if (from == null) null else ((now - enteredAt) / 1000).coerceAtLeast(0)
+        val visit = (visits[screen] ?: 0) + 1
+        visits[screen] = visit
+        current = screen
+        enteredAt = now
+        return ScreenChange(screen, from, visit, seconds)
+    }
+}
+
+/**
+ * "com.mid.varagh.feature.library.navigation.LibraryRoute" (with or without arguments) becomes "library";
+ * "BookDetailRoute" becomes "book_detail". Names are stable analytics keys, so keep route classes named *Route.
+ */
+internal fun screenName(route: String): String {
+    val simple = route.substringBefore('/').substringBefore('?').substringAfterLast('.').removeSuffix("Route")
+    return simple.replace(Regex("([a-z0-9])([A-Z])"), "$1_$2").lowercase().ifBlank { "unknown" }
 }
 
 @Composable
