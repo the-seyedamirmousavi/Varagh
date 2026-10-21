@@ -31,6 +31,7 @@ class AppServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
+        StartupGuard::switchOffIncompleteLogins($this->app->environment('production'));
         StartupGuard::check(config('varagh'), $this->app->environment('production'));
 
         // Tables appear by themselves on the first web request; tests and console commands manage their own schema.

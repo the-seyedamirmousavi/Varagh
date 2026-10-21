@@ -29,8 +29,9 @@ class DataStoreUserPreferencesRepositoryTest {
 
     private val testScope = TestScope(UnconfinedTestDispatcher())
 
+    // Not pre-created: on Windows DataStore cannot rename its temp file onto an existing file, as in the real app.
     private val dataStore = PreferenceDataStoreFactory.create(scope = testScope.backgroundScope) {
-        tmp.newFile("prefs.preferences_pb")
+        java.io.File(tmp.root, "prefs.preferences_pb")
     }
 
     private val repository = DataStoreUserPreferencesRepository(dataStore)

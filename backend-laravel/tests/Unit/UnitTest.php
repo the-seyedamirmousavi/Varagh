@@ -156,6 +156,28 @@ class UnitTest extends TestCase
         return array_replace_recursive($base, $override);
     }
 
+    public function test_production_switches_off_logins_that_are_not_fully_configured_instead_of_refusing_to_start(): void
+    {
+        config(['varagh.public_base_url' => 'https://x', 'varagh.payment.sandbox.enabled' => false, 'varagh.payment.zarinpal.enabled' => false, 'varagh.admin.bootstrap_password' => '',
+            'varagh.auth.phone_login_enabled' => true, 'varagh.auth.oidc_login_enabled' => true,
+            'varagh.auth.oidc_providers' => [['id' => 'g', 'issuer' => 'http://insecure', 'client_ids' => []]]]);
+        StartupGuard::switchOffIncompleteLogins(false); // development leaves everything alone
+        $this->assertTrue(config('varagh.auth.phone_login_enabled'));
+
+        StartupGuard::switchOffIncompleteLogins(true);
+        $this->assertFalse(config('varagh.auth.phone_login_enabled'));
+        $this->assertFalse(config('varagh.auth.oidc_login_enabled'));
+        StartupGuard::check(config('varagh'), true); // and now the site would start (the sandbox/https rules are separate)
+    }
+
+    public function test_a_complete_phone_login_stays_on(): void
+    {
+        config(['varagh.public_base_url' => 'https://x', 'varagh.payment.sandbox.enabled' => false, 'varagh.auth.oidc_providers' => [], 'varagh.auth.phone_login_enabled' => true,
+            'varagh.auth.sms' => ['provider' => 'KAVENEGAR', 'pepper' => 'a-long-enough-secret-value', 'kavenegar' => ['api_key' => 'k', 'template' => 'verify']]]);
+        StartupGuard::switchOffIncompleteLogins(true);
+        $this->assertTrue(config('varagh.auth.phone_login_enabled'));
+    }
+
     public function test_production_refuses_unsafe_configuration(): void
     {
         $refused = function (array $override, string $needle) {

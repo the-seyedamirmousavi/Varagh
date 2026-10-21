@@ -54,6 +54,17 @@ return Application::configure(basePath: dirname(__DIR__))
         // The API always answers JSON; the admin panel (HTML forms) gets redirects and flash messages instead.
         $exceptions->shouldRenderJsonWhen(fn (Request $request) => ! $request->is('admin', 'admin/*'));
 
+        // The host is not ready (database login, read-only folder...): say what to fix instead of an anonymous 500.
+        $exceptions->render(function (\App\Support\SetupException $e, Request $request) use ($error) {
+            if ($request->is('v1/*') || $request->expectsJson()) {
+                return $error(503, 'SETUP_PROBLEM', $e->getMessage());
+            }
+
+            return response('<!doctype html><html lang="fa" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>راه‌اندازی ورق</title></head>'
+                .'<body style="font:16px/1.9 Tahoma,sans-serif;max-width:620px;margin:12vh auto;padding:0 20px;color:#2b2b2b"><h1 style="font-size:22px">سرور هنوز آماده نیست</h1>'
+                .'<p>'.e($e->getMessage()).'</p><p style="color:#8a8a8a;font-size:14px">پس از اصلاح، همین صفحه را دوباره باز کنید.</p></body></html>', 503, ['Content-Type' => 'text/html; charset=UTF-8']);
+        });
+
         $exceptions->render(function (ApiException $e, Request $request) use ($error) {
             if ($request->is('admin', 'admin/*') && ! $request->expectsJson()) {
                 return back()->withInput($request->except(['password', '_token']))->with('error', $e->getMessage());
