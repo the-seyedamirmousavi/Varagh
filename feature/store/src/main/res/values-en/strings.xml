@@ -22,6 +22,9 @@
     <string name="store_buy">Buy · %1$s</string>
     <string name="store_read">Read book</string>
     <string name="store_sign_in_to_get">Sign in to get this book</string>
+    <string name="store_discount_free">Free for you</string>
+    <string name="store_discount_percent">%1$s%% off</string>
+    <string name="store_discount_until">until %1$s</string>
     <string name="store_coming_soon">Coming soon</string>
     <string name="store_downloading">Downloading… %1$d%%</string>
     <string name="store_working">Please wait…</string>

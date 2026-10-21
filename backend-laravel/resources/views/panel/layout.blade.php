@@ -128,7 +128,9 @@ $nav = [
   ['panel.categories', 'دسته‌ها', 'tag', 'panel.categories*'],
   ['panel.orders', 'سفارش‌ها و دسترسی', 'cart', 'panel.orders*'],
   ['panel.users', 'کاربران', 'users', 'panel.users*'],
+  ['panel.discounts', 'تخفیف‌ها', 'percent', 'panel.discounts*'],
   ['panel.analytics', 'آمار و رفتار کاربران', 'chart', 'panel.analytics*'],
+  ['panel.developer', 'توسعه‌دهنده (MCP)', 'code', 'panel.developer*'],
 ];
 @endphp
 <div class="shell">

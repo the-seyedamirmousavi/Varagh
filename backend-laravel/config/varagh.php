@@ -42,6 +42,7 @@ return [
             'purchase_per_minute' => 30,   // order/payment mutations per signed-in reader
             'callback_per_minute' => 60,   // public payment callbacks per client IP
             'analytics_per_minute' => 60,  // analytics batches per client IP
+            'mcp_per_minute' => (int) env('VARAGH_RATE_MCP', 120),
         ],
     ],
 

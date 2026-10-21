@@ -73,6 +73,35 @@ The same operations are available as JSON for scripts: `POST /v1/admin/books/imp
 `POST /v1/admin/books/import-folder`, `POST /v1/admin/books/prices`, `GET /v1/admin/users`,
 `PATCH /v1/admin/users/{id}`, next to the existing `/v1/admin/books/*` endpoints.
 
+## Discounts with conditions
+
+*Panel → تخفیف‌ها* (or through the MCP server below). A discount says **how much** (1-100 %, 100 = free), **on what**
+(all paid books, some categories, some books), **for whom** (everybody, or the first N installations of the app counted
+from the start, optionally only for N days after each one installed), **how many people** (the first N who use it) and
+**when** (start, optional end; Tehran time). The largest running discount wins.
+
+- The app sends `X-Install-Id` (its anonymous installation id) with every request; without accounts that is "a person".
+  The store then shows `price` (what this reader pays), `originalPrice` and `discount` {name, occasion, percent, endsAt}.
+- A book that becomes free for a reader can be downloaded without an account, and the download counts as a use of the
+  discount; orders are priced with the discount (`orders.discount_id`, `original_amount`) and paying counts as a use.
+- In this app version readers cannot pay, so only 100 % discounts reach them; smaller ones show a lower price and "coming soon".
+- Installation ids are chosen by the phone: they identify, they do not prove. Someone who reinstalls is a new installation.
+
+## MCP server for the developer (Claude Code)
+
+`POST /v1/mcp` speaks the Model Context Protocol (JSON-RPC 2.0, Streamable HTTP answered as JSON, no sessions). Make a
+token in *Panel → توسعه‌دهنده (MCP)* (admins only, shown once, stored as a hash, revocable, dies with the owner's admin
+role) and add it to Claude Code:
+
+```
+claude mcp add --transport http varagh https://<your-site>/v1/mcp --scope user --header "Authorization: Bearer vrg_..."
+```
+
+Tools: `store_overview`, `list_categories`, `search_books`, `list_discounts`, `preview_discount`, `create_discount`,
+`update_discount`, `set_discount_active`, `delete_discount`, `discount_uses`, `usage_summary`. The server's instructions
+tell the model to preview first and create only after you agree; then you can say things like «به مناسبت شب یلدا
+کتاب‌های انگیزشی را برای ۱۰۰ نفر اول رایگان کن». Everything it does is in the audit log (`via=MCP`).
+
 ## Sign-in (and the switch to turn it off)
 
 | Setting | Default | Meaning |

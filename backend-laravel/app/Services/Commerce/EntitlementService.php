@@ -7,6 +7,7 @@ use App\Models\Entitlement;
 use App\Models\User;
 use App\Services\AuditService;
 use App\Support\ApiException;
+use App\Support\CurrentInstall;
 use App\Support\Util;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -26,7 +27,7 @@ use Illuminate\Support\Str;
  */
 class EntitlementService
 {
-    public function __construct(private readonly AuditService $audit)
+    public function __construct(private readonly AuditService $audit, private readonly DiscountService $discounts)
     {
     }
 
@@ -152,7 +153,16 @@ class EntitlementService
         if (! $book->isPublishedInStore()) {
             throw ApiException::notFound('BOOK_NOT_FOUND', 'Book not found');
         }
-        if ($book->price_amount === 0 && ($userId !== null || ! config('varagh.auth.login_required'))) {
+        $open = $userId !== null || ! config('varagh.auth.login_required');
+        if ($book->price_amount === 0 && $open) {
+            return $book;
+        }
+        // Free for this person thanks to a 100% discount (the first installs, an occasion...): counts as a use of it.
+        $installId = CurrentInstall::id();
+        $deal = $open ? $this->discounts->best($book, $installId, $userId) : null;
+        if ($deal !== null && $deal['final'] === 0) {
+            $this->discounts->redeem($deal['discount'], $book, $installId, $userId, null, (int) $book->price_amount, 0);
+
             return $book;
         }
         if ($userId === null) {

@@ -8,6 +8,7 @@ use App\Models\PaymentTransaction;
 use App\Services\AuditService;
 use App\Services\Catalog\CatalogService;
 use App\Support\ApiException;
+use App\Support\CurrentInstall;
 use App\Support\Util;
 use Carbon\Carbon;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -24,6 +25,7 @@ class OrderService
         private readonly CatalogService $catalog,
         private readonly EntitlementService $entitlements,
         private readonly AuditService $audit,
+        private readonly DiscountService $discounts,
     ) {
     }
 
@@ -55,13 +57,17 @@ class OrderService
             throw ApiException::conflict('ALREADY_OWNED', 'You already own this book');
         }
 
+        $installId = CurrentInstall::id();
+        $deal = $this->discounts->best($book, $installId, $userId);
+        $amount = $deal['final'] ?? (int) $book->price_amount;
+
         try {
-            $order = DB::transaction(function () use ($userId, $bookId, $book, $key) {
+            $order = DB::transaction(function () use ($userId, $bookId, $book, $key, $deal, $amount, $installId) {
                 $now = Carbon::now();
                 $open = Order::where('user_id', $userId)->where('book_id', $bookId)->where('status', 'PENDING')->first();
                 if ($open !== null) {
                     $stale = ! $open->expires_at->isAfter($now)
-                        || $open->amount !== (int) $book->price_amount
+                        || $open->amount !== $amount
                         || $open->currency !== $book->price_currency;
                     if (! $stale) {
                         return $open;
@@ -73,7 +79,9 @@ class OrderService
                     'user_id' => $userId,
                     'book_id' => $bookId,
                     'status' => 'PENDING',
-                    'amount' => (int) $book->price_amount,
+                    'amount' => $amount,
+                    'original_amount' => $deal === null ? null : (int) $book->price_amount,
+                    'discount_id' => $deal['discount']->id ?? null,
                     'currency' => $book->price_currency,
                     'idempotency_key' => $key,
                     'expires_at' => $now->copy()->addMinutes((int) config('varagh.store.order_ttl_minutes')),
@@ -85,6 +93,9 @@ class OrderService
                     $order->paid_at = $now;
                     $order->save();
                     $this->entitlements->grant($userId, $bookId, $order->id, 'FREE');
+                    if ($deal !== null) {
+                        $this->discounts->redeem($deal['discount'], $book, $installId, $userId, $order->id, (int) $book->price_amount, 0);
+                    }
                     $this->audit->user($userId, 'ORDER_PAID_FREE', 'Order', $order->id);
                 }
 

@@ -24,6 +24,7 @@ class AppServiceProvider extends ServiceProvider
         $this->app->singleton(StorageService::class);
         $this->app->singleton(JwtService::class);
         $this->app->singleton(PasswordService::class);
+        $this->app->singleton(\App\Services\Commerce\DiscountService::class); // remembers the running discounts for one request
         $this->app->bind(OidcTokenVerifier::class, DiscoveringOidcTokenVerifier::class);
         $this->app->bind(SmsSender::class, fn () => strtoupper((string) config('varagh.auth.sms.provider')) === 'KAVENEGAR'
             ? new KavenegarSmsSender() : new LoggingSmsSender());
@@ -47,6 +48,7 @@ class AppServiceProvider extends ServiceProvider
         // Credential and SMS endpoints: per client IP.
         RateLimiter::for('auth', $limit('auth_per_minute', fn (Request $r) => 'auth:'.$r->ip()));
         RateLimiter::for('callback', $limit('callback_per_minute', fn (Request $r) => 'cb:'.$r->ip()));
+        RateLimiter::for('mcp', $limit('mcp_per_minute', fn (Request $r) => 'mcp:'.$r->ip()));
         RateLimiter::for('analytics', $limit('analytics_per_minute', fn (Request $r) => 'an:'.$r->ip()));
         // Purchases: per reader (hash of the bearer token), so one reader cannot lock others out behind a shared IP.
         RateLimiter::for('purchase', $limit('purchase_per_minute', fn (Request $r) => 'buy:'

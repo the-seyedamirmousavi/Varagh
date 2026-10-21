@@ -20,7 +20,13 @@ data class StoreBook(
     val hasAudiobook: Boolean,
     val audioDurationMs: Long,
     val owned: Boolean?,
+    /** With a discount for this reader: the catalog price ([price] is what they pay) and which discount it is. */
+    val originalPrice: Money? = null,
+    val discount: StoreDiscount? = null,
 )
+
+/** A discount the server applied for this installation (an occasion, the first installs...). */
+data class StoreDiscount(val name: String, val occasion: String?, val percent: Int, val endsAt: Long?)
 
 data class StoreBookDetail(
     val id: String,
@@ -40,6 +46,8 @@ data class StoreBookDetail(
     val owned: Boolean?,
     /** Present for FREE books: what the app needs to download and verify the PDF without an account. */
     val freePdf: FreePdf? = null,
+    val originalPrice: Money? = null,
+    val discount: StoreDiscount? = null,
 ) {
     /** The detail as a downloadable "purchase" for a free book, or null if it is not free or has no PDF. */
     fun asFreeDownload(grantedAt: Long): PurchasedBook? = freePdf?.takeIf { price.isFree && hasPdf }?.let { pdf ->

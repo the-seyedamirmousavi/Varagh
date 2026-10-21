@@ -18,6 +18,7 @@ Composer و SSH لازم نیست.
 اپ اندروید باید با آدرس این سایت ساخته شود: `-Pvaragh.useRemoteBackend=true -Pvaragh.apiBaseUrl=https://دامنه-شما/v1/`.
 
 ## اختیاری
+- اتصال Claude Code برای ساخت تخفیف با گفت‌وگو: پنل ← «توسعه‌دهنده (MCP)»؛ توکن بسازید و دستوری را که همان‌جا نوشته شده اجرا کنید.
 - بارگذاری کتاب‌های بزرگ: اگر هاست سقف آپلود را پایین نگه دارد، از پنل هاست `upload_max_filesize` و `post_max_size` را بالا ببرید.
 - پرداخت: `VARAGH_ZARINPAL_ENABLED=true` و `VARAGH_ZARINPAL_MERCHANT_ID`. ورود با پیامک: `VARAGH_LOGIN_PHONE=true` به‌همراه کاوه‌نگار.
 - cron واقعی (اگر خواستید): هر دقیقه `php artisan schedule:run`؛ با آن، `VARAGH_INTERNAL_CRON=false` بگذارید.

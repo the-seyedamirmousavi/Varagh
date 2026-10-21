@@ -53,6 +53,7 @@ import com.mid.varagh.core.domain.repository.SocialRepository
 import com.mid.varagh.core.domain.repository.StoreRepository
 import com.mid.varagh.core.domain.repository.UserPreferencesRepository
 import com.mid.varagh.core.domain.repository.UserProfileRepository
+import com.mid.varagh.core.network.InstallIdSource
 import com.mid.varagh.core.network.auth.TokenStore
 import dagger.Binds
 import dagger.Module
@@ -115,6 +116,12 @@ internal object RepositoryModule {
     @Singleton
     fun provideAnalytics(remote: Provider<QueuedAnalytics>): Analytics =
         if (useRemote) remote.get() else NoAnalytics
+
+    /** The X-Install-Id header (discounts for the first installs/people): the analytics install id. */
+    @Provides
+    @Singleton
+    fun provideInstallIdSource(remote: Provider<QueuedAnalytics>): InstallIdSource =
+        if (useRemote) remote.get() else InstallIdSource { null }
 
     @Provides
     @Singleton

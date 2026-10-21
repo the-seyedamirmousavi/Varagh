@@ -38,6 +38,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'jwt' => AuthenticateJwt::class,
             'admin' => RequireAdmin::class,
             'panel' => \App\Http\Middleware\PanelAuth::class,
+            'developer' => \App\Http\Middleware\DeveloperTokenAuth::class,
         ]);
         // Passwords and book titles are taken exactly as sent: no trimming, no "" -> null conversion.
         $middleware->remove([
@@ -45,6 +46,7 @@ return Application::configure(basePath: dirname(__DIR__))
             \Illuminate\Foundation\Http\Middleware\ConvertEmptyStringsToNull::class,
         ]);
         $middleware->api(prepend: [RejectMalformedJson::class]);
+        $middleware->api(append: [\App\Http\Middleware\RememberInstall::class]);
         // Behind a hosting panel's proxy the request says http while the visitor used https: believe X-Forwarded-*.
         $middleware->trustProxies(at: '*');
         // No cron on the host? Due scheduled work (expiring orders, payment checks, purging) runs after ordinary requests.

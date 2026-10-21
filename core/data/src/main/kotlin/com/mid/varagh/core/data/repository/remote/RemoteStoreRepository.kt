@@ -11,12 +11,14 @@ import com.mid.varagh.core.model.PurchasedBook
 import com.mid.varagh.core.model.StoreAuthor
 import com.mid.varagh.core.model.StoreBook
 import com.mid.varagh.core.model.StoreBookDetail
+import com.mid.varagh.core.model.StoreDiscount
 import com.mid.varagh.core.model.StoreCategory
 import com.mid.varagh.core.model.StoreFormat
 import com.mid.varagh.core.model.StoreOrder
 import com.mid.varagh.core.model.StorePage
 import com.mid.varagh.core.network.VaraghApi
 import com.mid.varagh.core.network.model.CreateOrderRequest
+import com.mid.varagh.core.network.model.DiscountDto
 import com.mid.varagh.core.network.model.MoneyDto
 import com.mid.varagh.core.network.model.OrderDto
 import com.mid.varagh.core.network.model.PurchasedBookDto
@@ -74,6 +76,8 @@ class RemoteStoreRepository @Inject constructor(
             categories = d.categories.map { it.nameFa.ifBlank { it.nameEn } },
             owned = d.owned,
             freePdf = if (d.pdfSha256 != null && d.pdfSizeBytes != null) FreePdf(d.pdfSizeBytes!!, d.pdfSha256!!) else null,
+            originalPrice = d.originalPrice?.toModel(),
+            discount = d.discount?.toModel(),
         )
     }
 
@@ -104,6 +108,8 @@ class RemoteStoreRepository @Inject constructor(
 
 internal fun MoneyDto.toModel() = Money(amount, currency)
 
+internal fun DiscountDto.toModel() = StoreDiscount(name = name, occasion = occasion, percent = percent, endsAt = endsAt)
+
 internal fun StoreBookDto.toModel() = StoreBook(
     id = id,
     title = title,
@@ -114,6 +120,8 @@ internal fun StoreBookDto.toModel() = StoreBook(
     hasAudiobook = hasAudiobook,
     audioDurationMs = audioDurationMs,
     owned = owned,
+    originalPrice = originalPrice?.toModel(),
+    discount = discount?.toModel(),
 )
 
 internal fun PurchasedBookDto.toModel() = PurchasedBook(

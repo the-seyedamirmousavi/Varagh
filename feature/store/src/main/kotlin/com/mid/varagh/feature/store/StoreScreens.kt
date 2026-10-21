@@ -72,6 +72,7 @@ import com.mid.varagh.core.domain.VaraghException
 import com.mid.varagh.core.model.Money
 import com.mid.varagh.core.model.StoreAuthor
 import com.mid.varagh.core.model.StoreBook
+import com.mid.varagh.core.model.StoreDiscount
 import com.mid.varagh.core.model.StoreFormat
 import java.text.NumberFormat
 
@@ -277,12 +278,13 @@ private fun StoreBookRow(book: StoreBook, onClick: () -> Unit) {
                     if (book.owned == true) {
                         VaraghAccentChip(stringResource(R.string.store_owned), icon = VaraghIcons.Check)
                     } else {
-                        Text(formatPrice(book.price), style = MaterialTheme.typography.titleSmall)
+                        DiscountedPrice(book.price, book.originalPrice)
                     }
                     if (book.hasAudiobook) {
                         Text(stringResource(R.string.store_has_audio), style = MaterialTheme.typography.bodySmall)
                     }
                 }
+                if (book.owned != true) book.discount?.let { DiscountChip(it) }
             }
         }
     }
@@ -309,6 +311,30 @@ internal fun RemoteCover(url: String?, title: String, modifier: Modifier = Modif
             AsyncImage(model = url, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
         }
     }
+}
+
+/** The price to pay; with a discount, the catalog price struck through before it. */
+@Composable
+private fun DiscountedPrice(price: Money, original: Money?) {
+    if (original != null && original.amount > price.amount) {
+        Text(
+            formatPrice(original),
+            style = MaterialTheme.typography.bodySmall.copy(textDecoration = androidx.compose.ui.text.style.TextDecoration.LineThrough),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+    Text(formatPrice(price), style = MaterialTheme.typography.titleSmall)
+}
+
+/** "۵۰٪ تخفیف · شب یلدا" (or "رایگان برای شما · ..." for 100%), with the end date when [showEnd]. */
+@Composable
+private fun DiscountChip(discount: StoreDiscount, showEnd: Boolean = false) {
+    val dates = com.mid.varagh.core.designsystem.component.rememberDateFormatter()
+    val what = if (discount.percent >= 100) stringResource(R.string.store_discount_free)
+    else stringResource(R.string.store_discount_percent, NumberFormat.getInstance(java.util.Locale.getDefault()).format(discount.percent))
+    val label = listOfNotNull(what, discount.occasion ?: discount.name.takeIf { it.isNotBlank() }).joinToString(" · ")
+    val end = discount.endsAt?.takeIf { showEnd }?.let { stringResource(R.string.store_discount_until, dates.date(it)) }
+    VaraghAccentChip(if (end == null) label else "$label · $end")
 }
 
 @Composable
@@ -393,6 +419,12 @@ fun StoreBookScreenRoute(
                     VaraghCard { Text(it, style = MaterialTheme.typography.bodyLarge) }
                 }
 
+                if (state.owned.not()) detail.discount?.let { d ->
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(VaraghSpacing.Small)) {
+                        DiscountChip(d, showEnd = true)
+                        DiscountedPrice(detail.price, detail.originalPrice)
+                    }
+                }
                 val primaryLabel = when (val busy = state.busy) {
                     is Busy.Downloading -> stringResource(R.string.store_downloading, busy.percent)
                     Busy.Ordering -> stringResource(R.string.store_working)

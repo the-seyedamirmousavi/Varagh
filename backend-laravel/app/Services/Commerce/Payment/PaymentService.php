@@ -3,6 +3,8 @@
 namespace App\Services\Commerce\Payment;
 
 use App\Models\Book;
+use App\Models\Discount;
+use App\Services\Commerce\DiscountService;
 use App\Models\Order;
 use App\Models\PaymentTransaction;
 use App\Services\AuditService;
@@ -196,6 +198,9 @@ class PaymentService
                 $order->paid_at = $now;
                 $order->save();
                 $this->entitlements->grant($order->user_id, $order->book_id, $order->id, 'PURCHASE');
+                if ($order->discount_id !== null && ($discount = Discount::find($order->discount_id)) !== null && ($book = Book::find($order->book_id)) !== null) {
+                    app(DiscountService::class)->redeem($discount, $book, null, $order->user_id, $order->id, (int) $order->original_amount, (int) $order->amount);
+                }
                 $this->audit->system('ORDER_PAID', 'Order', $order->id, "provider={$provider->id()} amount={$t->amount} {$t->currency}");
 
                 return ['orderId' => $order->id, 'status' => 'PAID'];

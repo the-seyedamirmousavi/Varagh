@@ -2,6 +2,7 @@ package com.mid.varagh.core.network.di
 
 import com.mid.varagh.core.model.FeatureFlags
 import com.mid.varagh.core.network.VaraghApi
+import com.mid.varagh.core.network.InstallIdInterceptor
 import com.mid.varagh.core.network.auth.AuthInterceptor
 import com.mid.varagh.core.network.auth.TokenRefreshAuthenticator
 import dagger.Module
@@ -52,12 +53,14 @@ object NetworkModule {
     fun provideOkHttpClient(
         flags: FeatureFlags,
         authInterceptor: AuthInterceptor,
+        installIdInterceptor: InstallIdInterceptor,
         authenticator: TokenRefreshAuthenticator,
     ): OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(TIMEOUT_SECONDS, TimeUnit.SECONDS)
         .readTimeout(TIMEOUT_SECONDS, TimeUnit.SECONDS)
         .writeTimeout(TIMEOUT_SECONDS, TimeUnit.SECONDS)
         .addInterceptor(authInterceptor)
+        .addInterceptor(installIdInterceptor)
         .authenticator(authenticator)
         .apply {
             if (flags.isDebugBuild) {

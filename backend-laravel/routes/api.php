@@ -22,6 +22,10 @@ use Illuminate\Support\Facades\Route;
 // ---------------------------------------------------------------- public: configuration and sign-in
 Route::get('/config', [AppConfigController::class, 'config']);
 
+// The MCP server for the developer's tools (Claude Code): a developer token from the admin panel is required.
+Route::post('/mcp', [\App\Http\Controllers\McpController::class, 'handle'])->middleware(['developer', 'throttle:mcp']);
+Route::match(['get', 'delete'], '/mcp', [\App\Http\Controllers\McpController::class, 'stream']);
+
 Route::middleware('throttle:auth')->prefix('auth')->group(function () {
     Route::post('/register', [AuthController::class, 'register']);
     Route::post('/login', [AuthController::class, 'login']);

@@ -1,5 +1,7 @@
 <?php
 
+use App\Http\Controllers\Panel\DeveloperPanelController;
+use App\Http\Controllers\Panel\DiscountPanelController;
 use App\Http\Controllers\Panel\PanelController;
 use Illuminate\Support\Facades\Route;
 
@@ -55,6 +57,19 @@ Route::prefix('admin')->name('panel.')->group(function () {
         Route::post('/users/{id}/revoke', [PanelController::class, 'revokeAccess'])->name('users.revoke');
         Route::post('/users/{id}/unblock', [PanelController::class, 'unblockAccess'])->name('users.unblock');
         Route::post('/users/{id}/grant', [PanelController::class, 'grantAccess'])->name('users.grant');
+
+        Route::get('/discounts', [DiscountPanelController::class, 'index'])->name('discounts');
+        Route::get('/discounts/new', [DiscountPanelController::class, 'create'])->name('discounts.create');
+        Route::post('/discounts', [DiscountPanelController::class, 'store'])->name('discounts.store');
+        Route::post('/discounts/preview', [DiscountPanelController::class, 'preview'])->name('discounts.preview');
+        Route::get('/discounts/{id}', [DiscountPanelController::class, 'edit'])->name('discounts.edit');
+        Route::post('/discounts/{id}', [DiscountPanelController::class, 'update'])->name('discounts.update');
+        Route::post('/discounts/{id}/toggle', [DiscountPanelController::class, 'toggle'])->name('discounts.toggle');
+        Route::post('/discounts/{id}/delete', [DiscountPanelController::class, 'delete'])->name('discounts.delete');
+
+        Route::get('/developer', [DeveloperPanelController::class, 'index'])->name('developer');
+        Route::post('/developer/tokens', [DeveloperPanelController::class, 'create'])->name('developer.tokens.create');
+        Route::post('/developer/tokens/{id}/revoke', [DeveloperPanelController::class, 'revoke'])->name('developer.tokens.revoke');
 
         Route::get('/analytics', [PanelController::class, 'analytics'])->name('analytics');
         Route::get('/analytics/screens', [PanelController::class, 'analyticsScreens'])->name('analytics.screens');

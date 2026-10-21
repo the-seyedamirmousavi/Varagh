@@ -2,6 +2,7 @@
 
 namespace App\Services\Catalog;
 
+use App\Services\Commerce\DiscountService;
 use App\Support\Sql;
 use App\Models\Book;
 use App\Models\BookAsset;
@@ -18,7 +19,7 @@ class CatalogService
 {
     public const MAX_PAGE_SIZE = 50;
 
-    public function __construct(private readonly BookPresenter $presenter)
+    public function __construct(private readonly BookPresenter $presenter, private readonly DiscountService $discounts)
     {
     }
 
@@ -78,7 +79,7 @@ class CatalogService
         $detail = $this->presenter->detail($book, $owned);
         // A free book can be downloaded without an account, so the app needs the checksum to verify
         // the file before any purchase record exists. Paid books reveal it only to their owners.
-        if ($book->price_amount === 0 && $book->has_pdf) {
+        if ($book->has_pdf && ($book->price_amount === 0 || ($this->discounts->forViewer($book)['final'] ?? null) === 0)) {
             $asset = BookAsset::where('book_id', $book->id)->where('kind', 'PDF')->where('active', true)->first();
             if ($asset !== null) {
                 $detail += ['pdfSizeBytes' => (int) $asset->size_bytes, 'pdfSha256' => $asset->sha256];

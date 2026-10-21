@@ -4,12 +4,17 @@ namespace App\Services\Catalog;
 
 use App\Models\Book;
 use App\Models\Category;
+use App\Services\Commerce\DiscountService;
 use App\Support\PublicUrls;
 use App\Support\Util;
 
 /** Entity to API-shape mapping. Categories must be loaded (or are loaded lazily). */
 class BookPresenter
 {
+    public function __construct(private readonly DiscountService $discounts)
+    {
+    }
+
     public function summary(Book $b, ?bool $owned): array
     {
         return Util::compact([
@@ -17,7 +22,7 @@ class BookPresenter
             'title' => $b->title,
             'author' => $b->author,
             'coverUrl' => $this->coverUrl($b),
-            'price' => $this->price($b),
+            ...$this->pricing($b),
             'hasPdf' => (bool) $b->has_pdf,
             'hasAudiobook' => $b->audiobookAvailable(),
             'audioDurationMs' => $b->audiobookAvailable() ? $b->audio_total_duration_ms : 0,
@@ -38,7 +43,7 @@ class BookPresenter
             'language' => $b->language,
             'pageCount' => $b->page_count,
             'coverUrl' => $this->coverUrl($b),
-            'price' => $this->price($b),
+            ...$this->pricing($b),
             'hasPdf' => (bool) $b->has_pdf,
             'hasAudiobook' => $b->audiobookAvailable(),
             'audioTrackCount' => $b->audiobookAvailable() ? $b->audio_track_count : 0,
@@ -62,6 +67,25 @@ class BookPresenter
             'pageCount' => $b->page_count,
             'coverUrl' => $this->coverUrl($b),
         ]);
+    }
+
+    /**
+     * "price" is what this reader pays now. With a discount, "originalPrice" is the catalog price and "discount"
+     * says which one and until when (endsAt is absent when the discount has no end).
+     */
+    private function pricing(Book $b): array
+    {
+        $deal = $this->discounts->forViewer($b);
+        if ($deal === null) {
+            return ['price' => $this->price($b)];
+        }
+        $d = $deal['discount'];
+
+        return [
+            'price' => ['amount' => $deal['final'], 'currency' => $b->price_currency],
+            'originalPrice' => $this->price($b),
+            'discount' => Util::compact(['id' => $d->id, 'name' => $d->name, 'occasion' => $d->occasion, 'percent' => $deal['percent'], 'endsAt' => Util::ms($d->ends_at)]),
+        ];
     }
 
     public function price(Book $b): array

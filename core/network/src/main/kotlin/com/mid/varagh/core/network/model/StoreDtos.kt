@@ -8,6 +8,10 @@ import kotlinx.serialization.Serializable
 @Serializable
 data class MoneyDto(val amount: Long, val currency: String)
 
+/** The discount the server applied for this installation; see the book's originalPrice. */
+@Serializable
+data class DiscountDto(val id: String = "", val name: String = "", val occasion: String? = null, val percent: Int = 0, val endsAt: Long? = null)
+
 @Serializable
 data class CategoryDto(val slug: String, val nameFa: String = "", val nameEn: String = "")
 
@@ -37,6 +41,8 @@ data class StoreBookDto(
     val categories: List<CategoryDto> = emptyList(),
     val publishedAt: Long? = null,
     val owned: Boolean? = null,
+    val originalPrice: MoneyDto? = null,
+    val discount: DiscountDto? = null,
 )
 
 @Serializable
@@ -62,6 +68,8 @@ data class StoreBookDetailDto(
     /** Present for FREE books only: lets the app verify a download made without an account. */
     val pdfSizeBytes: Long? = null,
     val pdfSha256: String? = null,
+    val originalPrice: MoneyDto? = null,
+    val discount: DiscountDto? = null,
 )
 
 /** Only the book id is sent: the server decides price, status and owner. */

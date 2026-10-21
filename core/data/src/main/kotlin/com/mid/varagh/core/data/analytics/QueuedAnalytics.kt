@@ -14,6 +14,7 @@ import com.mid.varagh.core.network.VaraghApi
 import com.mid.varagh.core.network.model.AnalyticsBatchDto
 import com.mid.varagh.core.network.model.AnalyticsEventDto
 import dagger.hilt.android.qualifiers.ApplicationContext
+import com.mid.varagh.core.network.InstallIdSource
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -23,6 +24,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.Json
@@ -54,7 +56,7 @@ class QueuedAnalytics @Inject constructor(
     private val api: VaraghApi,
     private val store: DataStore<Preferences>,
     private val json: Json,
-) : Analytics {
+) : Analytics, InstallIdSource {
 
     private sealed interface Pending {
         data object Launch : Pending
@@ -218,11 +220,18 @@ class QueuedAnalytics @Inject constructor(
     }
 
     private suspend fun installId(): String {
-        store.data.first()[INSTALL_ID]?.let { return it }
+        store.data.first()[INSTALL_ID]?.let { return it.also { cachedInstallId = it } }
         val id = UUID.randomUUID().toString()
         store.edit { it[INSTALL_ID] = id }
+        cachedInstallId = id
         return id
     }
+
+    @Volatile
+    private var cachedInstallId: String? = null
+
+    /** For the X-Install-Id header (OkHttp threads): read once from storage, created if the app has none yet. */
+    override fun currentInstallId(): String? = cachedInstallId ?: runCatching { runBlocking { installId() } }.getOrNull()
 
     private suspend fun eraseIfPending() {
         val pending = store.data.first()[ERASE_PENDING] ?: return
