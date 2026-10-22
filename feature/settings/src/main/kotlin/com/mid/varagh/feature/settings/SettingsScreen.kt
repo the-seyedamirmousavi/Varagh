@@ -1,5 +1,7 @@
 package com.mid.varagh.feature.settings
 
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
@@ -58,6 +60,8 @@ import com.mid.varagh.core.model.DarkThemeConfig
 import com.mid.varagh.core.model.ReadingMode
 import com.mid.varagh.core.model.ReadingTheme
 import com.mid.varagh.core.model.UserPreferences
+import com.mid.varagh.feature.settings.defaultpdf.DefaultPdfViewModel
+import com.mid.varagh.feature.settings.defaultpdf.defaultPdfStatusLabel
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -68,6 +72,9 @@ internal fun SettingsScreenRoute(
 ) {
     val preferences by viewModel.preferences.collectAsStateWithLifecycle()
     val busy by viewModel.busy.collectAsStateWithLifecycle()
+    // Shared with the app shell (activity scope), which shows the flow's sheets and rechecks on resume.
+    val defaultPdf: DefaultPdfViewModel = hiltViewModel(LocalActivity.current as ComponentActivity)
+    val defaultPdfStatus by defaultPdf.status.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
     val context = LocalContext.current
     LaunchedEffect(viewModel) {
@@ -101,6 +108,8 @@ internal fun SettingsScreenRoute(
         onUpdate = viewModel::update,
         onExport = { exportLauncher.launch(backupFileName()) },
         onImport = { importLauncher.launch(arrayOf(BACKUP_MIME, "text/plain", "application/octet-stream")) },
+        defaultPdfStatus = defaultPdfStatusLabel(defaultPdfStatus),
+        onDefaultPdf = { defaultPdf.start() },
     )
 }
 
@@ -114,6 +123,9 @@ internal fun SettingsScreen(
     onUpdate: ((UserPreferences) -> UserPreferences) -> Unit = {},
     onExport: () -> Unit = {},
     onImport: () -> Unit = {},
+    defaultPdfStatus: String = "",
+    /** Starts the "make Varagh the default PDF app" flow; the row is hidden when null. */
+    onDefaultPdf: (() -> Unit)? = null,
 ) {
     Scaffold(
         modifier = modifier,
@@ -133,6 +145,17 @@ internal fun SettingsScreen(
             verticalArrangement = Arrangement.spacedBy(VaraghSpacing.CardGap),
         ) {
             ReadingCard(preferences, onUpdate)
+            if (onDefaultPdf != null) {
+                VaraghCard(title = stringResource(R.string.settings_section_files), contentPadding = PaddingValues(vertical = VaraghSpacing.XSmall)) {
+                    SettingsRow(
+                        icon = VaraghIcons.Import,
+                        title = stringResource(R.string.settings_default_pdf),
+                        subtitle = defaultPdfStatus,
+                        onClick = onDefaultPdf,
+                        modifier = Modifier.testTag("default_pdf_row"),
+                    )
+                }
+            }
             AppearanceCard(preferences, onUpdate)
             LanguageCard(preferences.language) { lang -> onUpdate { it.copy(language = lang) } }
             BackupCard(busy = busy, onExport = onExport, onImport = onImport)

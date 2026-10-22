@@ -70,6 +70,7 @@ import com.mid.varagh.core.designsystem.component.VaraghTopAppBar
 import com.mid.varagh.core.designsystem.component.currentLocale
 import com.mid.varagh.core.designsystem.component.errorMessageRes
 import com.mid.varagh.core.designsystem.component.formatNumber
+import com.mid.varagh.core.designsystem.component.formatYear
 import com.mid.varagh.core.designsystem.component.labelRes
 import com.mid.varagh.core.designsystem.icon.VaraghIcons
 import com.mid.varagh.core.designsystem.illustration.BookStackIllustration
@@ -85,9 +86,12 @@ import kotlin.math.roundToInt
 internal fun LibraryScreenRoute(
     onOpenBook: (bookId: Long) -> Unit,
     onOpenDetails: (bookId: Long) -> Unit,
+    onOpenYearReview: (year: Int) -> Unit = {},
     viewModel: LibraryViewModel = hiltViewModel(),
+    yearOffer: YearReviewOfferViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val offeredYear by yearOffer.year.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
     val context = LocalContext.current
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
@@ -114,6 +118,8 @@ internal fun LibraryScreenRoute(
         onStatusFilter = viewModel::onStatusFilter,
         onSortChange = viewModel::onSortChange,
         onToggleLayout = viewModel::onToggleLayout,
+        yearReviewOffer = offeredYear,
+        onOpenYearReview = onOpenYearReview,
     )
 }
 
@@ -130,6 +136,8 @@ internal fun LibraryScreen(
     onSortChange: (LibrarySort) -> Unit,
     onToggleLayout: () -> Unit,
     modifier: Modifier = Modifier,
+    yearReviewOffer: Int? = null,
+    onOpenYearReview: (Int) -> Unit = {},
 ) {
     Scaffold(
         modifier = modifier,
@@ -187,6 +195,7 @@ internal fun LibraryScreen(
                     AnimatedVisibility(visible = state.searchActive) {
                         SearchField(value = state.search, onValueChange = onSearchChange)
                     }
+                    if (yearReviewOffer != null && !state.searchActive) YearReviewCard(yearReviewOffer, onOpenYearReview)
                     StatusFilterRow(selected = state.statusFilter, onSelect = onStatusFilter)
                     if (state.books.isEmpty()) {
                         VaraghEmptyState(
@@ -202,6 +211,27 @@ internal fun LibraryScreen(
                 }
             }
         }
+    }
+}
+
+/** «سالِ ورقیِ تو آماده است ✨», only between 15 Esfand and 15 Farvardin and only with something to show. */
+@Composable
+private fun YearReviewCard(year: Int, onOpen: (Int) -> Unit) {
+    val locale = currentLocale()
+    VaraghCard(
+        onClick = { onOpen(year) },
+        containerColor = MaterialTheme.colorScheme.inverseSurface,
+        contentColor = MaterialTheme.colorScheme.inverseOnSurface,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = VaraghSpacing.ScreenGutter, vertical = VaraghSpacing.Small)
+            .testTag("year_review_card"),
+    ) {
+        Text(stringResource(R.string.library_year_review_title), style = MaterialTheme.typography.titleMedium)
+        Text(
+            stringResource(R.string.library_year_review_body, formatYear(year, locale)),
+            style = MaterialTheme.typography.bodyMedium,
+        )
     }
 }
 

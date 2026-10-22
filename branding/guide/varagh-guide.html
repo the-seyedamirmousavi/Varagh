@@ -1,0 +1,48 @@
+<!doctype html>
+<!-- Source of core/sharing/src/main/assets/varagh-guide.pdf (the sample opened when making Varagh the default PDF app).
+     Rebuild: chrome --headless --print-to-pdf=core/sharing/src/main/assets/varagh-guide.pdf --no-pdf-header-footer branding/guide/varagh-guide.html -->
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<title>راهنمای ورق</title>
+<style>
+  @font-face { font-family: Vazirmatn; src: url("../../core/designsystem/src/main/res/font/vazirmatn_regular.ttf"); font-weight: 400; }
+  @font-face { font-family: Vazirmatn; src: url("../../core/designsystem/src/main/res/font/vazirmatn_bold.ttf"); font-weight: 700; }
+  @page { size: A5; margin: 0; }
+  html, body { margin: 0; }
+  body { font-family: Vazirmatn, sans-serif; color: #1f2328; background: #fff; }
+  .page { box-sizing: border-box; width: 148mm; height: 210mm; padding: 22mm 16mm; display: flex; flex-direction: column; page-break-after: always; }
+  .page:last-child { page-break-after: auto; }
+  .mark { width: 30mm; height: 30mm; margin: 6mm auto 10mm; }
+  h1 { font-size: 26pt; text-align: center; margin: 0 0 4mm; }
+  h2 { font-size: 17pt; margin: 0 0 6mm; }
+  .lead { text-align: center; font-size: 12.5pt; color: #57606a; line-height: 1.9; }
+  p, li { font-size: 12pt; line-height: 2; }
+  ol { padding-inline-start: 7mm; }
+  .tick { margin-top: auto; text-align: center; font-size: 13pt; color: #168f16; font-weight: 700; }
+</style>
+</head>
+<body>
+<section class="page">
+  <svg class="mark" viewBox="0 0 180 180" xmlns="http://www.w3.org/2000/svg">
+    <rect width="180" height="180" rx="40" fill="#2B2B2B"/>
+    <g transform="translate(8,-8)">
+      <circle cx="110" cy="66" r="20" fill="none" stroke="#fff" stroke-width="13"/>
+      <path d="M130 66C130 118 120 150 78 150C58 150 44 144 34 134" fill="none" stroke="#fff" stroke-width="13" stroke-linecap="round"/>
+    </g>
+  </svg>
+  <h1>راهنمای ورق</h1>
+  <p class="lead">اگر این صفحه را در ورق می‌بینید، یعنی کار درست پیش رفته است.<br>از این به بعد هر PDF که در تلگرام، مرورگر یا مدیر فایل‌ها بزنید، مستقیم با ورق باز می‌شود.</p>
+  <p class="tick">✓ ورق برنامهٔ پیش‌فرض PDF شما است</p>
+</section>
+<section class="page">
+  <h2>چند نکتهٔ کوچک</h2>
+  <ol>
+    <li>کتاب‌هایی که از برنامه‌های دیگر باز می‌کنید، خودشان به کتابخانه اضافه می‌شوند و جای مطالعه را به خاطر می‌سپارند.</li>
+    <li>این راهنما به کتابخانهٔ شما اضافه نمی‌شود؛ فقط برای امتحان کردن است.</li>
+    <li>اگر روزی خواستید برنامهٔ دیگری PDFها را باز کند، از تنظیمات اندروید ← برنامه‌ها ← ورق ← «باز کردن به‌طور پیش‌فرض» این انتخاب را پاک کنید.</li>
+  </ol>
+  <p class="tick">خواندن خوش بگذرد 🌿</p>
+</section>
+</body>
+</html>

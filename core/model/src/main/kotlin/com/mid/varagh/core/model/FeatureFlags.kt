@@ -12,6 +12,10 @@ data class FeatureFlags(
     val isDebugBuild: Boolean,
     /** Where OpenID Connect providers send the reader back (custom scheme of this app); blank = not configured. */
     val oidcRedirectUri: String = "",
+    /** Download link printed on share cards (gradle property varagh.shareLink). */
+    val shareLink: String = "",
+    /** Facebook app id for Instagram's "add to story" (gradle property varagh.facebookAppId; may be empty). */
+    val facebookAppId: String = "",
 ) {
     /** Social feed, discover readers, "readers of this book". Needs accounts. */
     val isSocialEnabled: Boolean get() = useRemoteBackend && ACCOUNTS_IN_THIS_VERSION

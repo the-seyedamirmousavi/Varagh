@@ -27,6 +27,7 @@ include(":core:data")
 include(":core:database")
 include(":core:network")
 include(":core:designsystem")
+include(":core:sharing")
 
 include(":feature:library")
 include(":feature:reader")

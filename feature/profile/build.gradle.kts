@@ -5,3 +5,7 @@ plugins {
 android {
     namespace = "com.mid.varagh.feature.profile"
 }
+
+dependencies {
+    implementation(project(":core:sharing"))
+}

@@ -19,6 +19,10 @@ val useRemoteBackend: String = providers.gradleProperty("varagh.useRemoteBackend
 val apiBaseUrl: String = providers.gradleProperty("varagh.apiBaseUrl").getOrElse("https://api.example.com/v1/")
 // Custom URI scheme the OpenID Connect providers redirect to (must match the redirect URI registered at the provider).
 val oidcRedirectScheme: String = providers.gradleProperty("varagh.oidcRedirectScheme").getOrElse("com.mid.varagh.oidc")
+// The download link printed on share cards ("I read with Varagh"); set before publishing (store page, site or channel).
+val shareLink: String = providers.gradleProperty("varagh.shareLink").getOrElse("https://cafebazaar.ir/app/com.mid.varagh")
+// Facebook app id Instagram asks for when another app adds to a story (optional; empty = Instagram may refuse, then plain sharing is used).
+val facebookAppId: String = providers.gradleProperty("varagh.facebookAppId").getOrElse("")
 
 android {
     namespace = "com.mid.varagh.core.data"
@@ -27,6 +31,8 @@ android {
         buildConfigField("boolean", "USE_REMOTE_BACKEND", useRemoteBackend)
         buildConfigField("String", "API_BASE_URL", "\"$apiBaseUrl\"")
         buildConfigField("String", "OIDC_REDIRECT_URI", "\"$oidcRedirectScheme:/oauth2redirect\"")
+        buildConfigField("String", "SHARE_LINK", "\"$shareLink\"")
+        buildConfigField("String", "FACEBOOK_APP_ID", "\"$facebookAppId\"")
     }
 
     buildFeatures {

@@ -29,4 +29,28 @@
 
     <string name="settings_section_about">دربارهٔ ورق</string>
     <string name="settings_version">نسخه</string>
+    <string name="settings_default_pdf">برنامهٔ پیش‌فرض PDF</string>
+    <string name="default_pdf_status_varagh">ورق</string>
+    <string name="default_pdf_status_none">تعیین نشده</string>
+    <string name="default_pdf_intro_title">PDFها مستقیم با ورق باز شوند</string>
+    <string name="default_pdf_intro_body">در پنجرهٔ بعد، ورق را انتخاب کن و «همیشه» را بزن.</string>
+    <string name="default_pdf_clear_title">اول باید انتخاب قبلی پاک شود</string>
+    <string name="default_pdf_clear_body">الان «%1$s» پیش‌فرض است. در صفحهٔ بعد «باز کردن به‌طور پیش‌فرض» (Open by default) ← «پاک کردن پیش‌فرض‌ها» (Clear defaults) را بزن و برگرد.</string>
+    <string name="default_pdf_is_default">ورق برنامهٔ پیش‌فرض PDF است ✓</string>
+    <string name="default_pdf_is_default_body">از این به بعد هر PDF که در برنامه‌های دیگر بزنی، مستقیم با ورق باز می‌شود.</string>
+    <string name="default_pdf_just_once_title">این بار با ورق باز شد</string>
+    <string name="default_pdf_just_once_body">برای اینکه همیشه همین‌طور باشد، یک بار دیگر امتحان کن و این بار «همیشه» را بزن.</string>
+    <string name="default_pdf_manual_title">از تنظیمات گوشی</string>
+    <string name="default_pdf_manual_body">تنظیمات گوشی ← برنامه‌ها ← ورق ← «باز کردن به‌طور پیش‌فرض». بعد یک PDF را باز کن، ورق را انتخاب کن و «همیشه» را بزن.</string>
+    <string name="default_pdf_manual_body_other">تنظیمات گوشی ← برنامه‌ها ← «%1$s» ← «باز کردن به‌طور پیش‌فرض» ← «پاک کردن پیش‌فرض‌ها». بعد یک PDF را باز کن، ورق را انتخاب کن و «همیشه» را بزن.</string>
+    <string name="default_pdf_continue">ادامه</string>
+    <string name="default_pdf_try_again">دوباره امتحان کن</string>
+    <string name="default_pdf_ok">باشه</string>
+    <string name="default_pdf_later">بعداً</string>
+    <string name="default_pdf_yes">بله</string>
+    <string name="default_pdf_never_ask">دیگر نپرس</string>
+    <string name="default_pdf_nudge_reading">PDFها همیشه با ورق باز شوند؟</string>
+    <string name="default_pdf_nudge_external">دفعهٔ بعد PDFها مستقیم با ورق باز شوند؟</string>
+    <string name="default_pdf_nudge_body">با دو لمس تنظیم می‌شود و جای مطالعهٔ هر کتاب یادت می‌ماند.</string>
+    <string name="settings_section_files">باز کردن PDF</string>
 </resources>

@@ -14,7 +14,7 @@
     <string name="profile_percent_read">٪%1$s خوانده شده</string>
     <string name="profile_continue">ادامه</string>
     <string name="profile_share">اشتراک</string>
-    <string name="profile_share_chooser">اشتراک‌گذاری کتابی که می‌خوانید</string>
+    <string name="profile_share_sheet_title">کتابی که می‌خوانید را به اشتراک بگذارید</string>
     <string name="profile_share_eyebrow">دارم می‌خوانم</string>
     <string name="profile_app_name">ورق</string>
     <string name="profile_public">نمایهٔ عمومی</string>

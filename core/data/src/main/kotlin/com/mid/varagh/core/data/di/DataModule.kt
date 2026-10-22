@@ -36,6 +36,16 @@ import com.mid.varagh.core.data.sync.SyncScheduler
 import com.mid.varagh.core.data.sync.WorkManagerSyncScheduler
 import com.mid.varagh.core.domain.Analytics
 import com.mid.varagh.core.domain.NoAnalytics
+import com.mid.varagh.core.data.nudge.DataStoreNudgeRepository
+import com.mid.varagh.core.data.nudge.IcuSolarCalendar
+import com.mid.varagh.core.data.nudge.PackageManagerPdfHandlerSource
+import com.mid.varagh.core.data.nudge.SharedReadingEvents
+import com.mid.varagh.core.domain.nudge.DefaultPdfAppChecker
+import com.mid.varagh.core.domain.nudge.DefaultPdfStatusSource
+import com.mid.varagh.core.domain.nudge.NudgeRepository
+import com.mid.varagh.core.domain.nudge.PdfHandlerSource
+import com.mid.varagh.core.domain.nudge.ReadingEvents
+import com.mid.varagh.core.domain.nudge.SolarCalendar
 import com.mid.varagh.core.domain.TimeProvider
 import com.mid.varagh.core.domain.repository.AnnotationRepository
 import com.mid.varagh.core.domain.repository.AppConfigRepository
@@ -151,6 +161,19 @@ internal abstract class DataBindingsModule {
     @Binds
     abstract fun bindTimeProvider(impl: SystemTimeProvider): TimeProvider
 
+    // ---- suggestions (default PDF app), celebrations and the Solar Hijri year in review
+    @Binds
+    abstract fun bindSolarCalendar(impl: IcuSolarCalendar): SolarCalendar
+
+    @Binds
+    abstract fun bindNudgeRepository(impl: DataStoreNudgeRepository): NudgeRepository
+
+    @Binds
+    abstract fun bindReadingEvents(impl: SharedReadingEvents): ReadingEvents
+
+    @Binds
+    abstract fun bindPdfHandlerSource(impl: PackageManagerPdfHandlerSource): PdfHandlerSource
+
     /** PDFs, covers and avatars stay on the device in both builds. */
     @Binds
     abstract fun bindBookFileRepository(impl: AndroidBookFileRepository): BookFileRepository
@@ -193,6 +216,11 @@ internal abstract class DataBindingsModule {
 @Module
 @InstallIn(SingletonComponent::class)
 internal object DataStoreModule {
+
+    /** Which app opens PDFs: the checker knows this app by its real package name (".debug" builds included). */
+    @Provides
+    fun provideDefaultPdfStatusSource(@ApplicationContext context: Context, source: PdfHandlerSource): DefaultPdfStatusSource =
+        DefaultPdfAppChecker(context.packageName, source)
 
     @Provides
     @Singleton

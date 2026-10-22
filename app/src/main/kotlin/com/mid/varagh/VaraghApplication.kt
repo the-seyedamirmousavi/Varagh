@@ -6,6 +6,7 @@ import android.os.Bundle
 import androidx.hilt.work.HiltWorkerFactory
 import androidx.work.Configuration
 import com.mid.varagh.core.domain.Analytics
+import com.mid.varagh.core.domain.nudge.NudgeRepository
 import com.mid.varagh.core.domain.repository.AppConfigRepository
 import com.mid.varagh.core.domain.repository.PurchasedContentRepository
 import com.mid.varagh.core.model.AnalyticsEvents
@@ -41,11 +42,16 @@ class VaraghApplication : Application(), Configuration.Provider {
     @Inject
     lateinit var appConfig: dagger.Lazy<AppConfigRepository>
 
+    @Inject
+    lateinit var nudges: dagger.Lazy<NudgeRepository>
+
     override val workManagerConfiguration: Configuration
         get() = Configuration.Builder().setWorkerFactory(workerFactory).build()
 
     override fun onCreate() {
         super.onCreate()
+        // Suggestions (default PDF app) wait for the second start: never on first run.
+        CoroutineScope(SupervisorJob() + Dispatchers.IO).launch { runCatching { nudges.get().markAppStarted() } }
         if (flags.isStoreEnabled) {
             startUsageReporting()
             // Downloads made before protection existed are encrypted once, in the background.

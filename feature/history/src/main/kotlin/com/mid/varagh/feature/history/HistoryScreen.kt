@@ -48,10 +48,11 @@ import kotlin.math.roundToInt
 @Composable
 internal fun HistoryScreenRoute(
     onOpenBook: (Long) -> Unit,
+    onOpenYearArchive: () -> Unit = {},
     viewModel: HistoryViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    HistoryScreen(state = state, onOpenBook = onOpenBook)
+    HistoryScreen(state = state, onOpenBook = onOpenBook, onOpenYearArchive = onOpenYearArchive)
 }
 
 @Composable
@@ -59,6 +60,7 @@ internal fun HistoryScreen(
     state: HistoryUiState,
     onOpenBook: (Long) -> Unit,
     modifier: Modifier = Modifier,
+    onOpenYearArchive: (() -> Unit)? = null,
 ) {
     val dates = rememberDateFormatter()
     Scaffold(
@@ -103,6 +105,24 @@ internal fun HistoryScreen(
             section("finished", R.string.history_section_finished, state.finished) { BookRow(it, dates, onOpenBook) }
             section("want", R.string.history_section_want, state.wantToRead) { BookRow(it, dates, onOpenBook) }
             section("abandoned", R.string.history_section_abandoned, state.abandoned) { BookRow(it, dates, onOpenBook) }
+            if (onOpenYearArchive != null) {
+                item(key = "years") {
+                    VaraghCard(onClick = onOpenYearArchive, modifier = Modifier.testTag("year_archive_entry")) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(VaraghSpacing.Medium), verticalAlignment = Alignment.CenterVertically) {
+                            Icon(VaraghIcons.Streak, contentDescription = null)
+                            Column(Modifier.weight(1f)) {
+                                Text(stringResource(R.string.history_year_archive), style = MaterialTheme.typography.titleMedium)
+                                Text(
+                                    stringResource(R.string.history_year_archive_summary),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            Icon(VaraghIcons.Chevron, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
+            }
         }
     }
 }

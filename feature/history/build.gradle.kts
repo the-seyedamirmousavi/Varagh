@@ -5,3 +5,7 @@ plugins {
 android {
     namespace = "com.mid.varagh.feature.history"
 }
+
+dependencies {
+    implementation(project(":core:sharing"))
+}

@@ -26,6 +26,9 @@ fun currentLocale(): Locale =
 /** Formats [value] with the UI locale's digits and grouping, e.g. "۳٬۴۸۰" / "3,480". */
 fun formatNumber(value: Long, locale: Locale): String = NumberFormat.getIntegerInstance(locale).format(value)
 
+/** Like [formatNumber] without grouping, for years: "۱۴۰۴" / "1404". */
+fun formatYear(value: Int, locale: Locale): String = NumberFormat.getIntegerInstance(locale).apply { isGroupingUsed = false }.format(value.toLong())
+
 /** A number that counts up from 0 the first time it appears, then animates between values. */
 @Composable
 fun AnimatedCount(

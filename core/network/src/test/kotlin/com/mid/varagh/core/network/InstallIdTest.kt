@@ -24,7 +24,7 @@ class InstallIdTest {
 
     private fun call(source: InstallIdSource) {
         server.enqueue(MockResponse.Builder().code(200).body("{}").build())
-        OkHttpClient.Builder().addInterceptor(InstallIdInterceptor(source)).build()
+        OkHttpClient.Builder().addInterceptor(InstallIdInterceptor { source }).build()
             .newCall(Request.Builder().url(server.url("/v1/books")).build()).execute().close()
     }
 

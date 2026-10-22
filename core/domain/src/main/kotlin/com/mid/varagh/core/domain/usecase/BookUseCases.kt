@@ -6,7 +6,9 @@ import com.mid.varagh.core.domain.repository.BookFileRepository
 import com.mid.varagh.core.domain.repository.BookRepository
 import com.mid.varagh.core.domain.repository.BookmarkRepository
 import com.mid.varagh.core.model.AnalyticsEvents
+import com.mid.varagh.core.domain.nudge.ReadingEvents
 import com.mid.varagh.core.model.Book
+import com.mid.varagh.core.model.ReadingEvent
 import com.mid.varagh.core.model.NewBook
 import com.mid.varagh.core.model.ReadingStatus
 import com.mid.varagh.core.model.isStoreDownload
@@ -75,8 +77,14 @@ class SaveReadingProgressUseCase @Inject constructor(
 
 class SetBookStatusUseCase @Inject constructor(
     private val books: BookRepository,
+    private val events: ReadingEvents = ReadingEvents.None,
 ) {
-    suspend operator fun invoke(bookId: Long, status: ReadingStatus) = books.setStatus(bookId, status)
+    suspend operator fun invoke(bookId: Long, status: ReadingStatus) {
+        val before = books.getBook(bookId)?.status
+        books.setStatus(bookId, status)
+        // Finishing a book is a moment: the app offers the "I finished it" card.
+        if (status == ReadingStatus.FINISHED && before != ReadingStatus.FINISHED) events.emit(ReadingEvent.BookFinished(bookId))
+    }
 }
 
 class SetBookRatingUseCase @Inject constructor(

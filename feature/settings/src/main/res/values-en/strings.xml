@@ -29,4 +29,28 @@
 
     <string name="settings_section_about">About Varagh</string>
     <string name="settings_version">Version</string>
+    <string name="settings_default_pdf">Default PDF app</string>
+    <string name="default_pdf_status_varagh">Varagh</string>
+    <string name="default_pdf_status_none">Not set</string>
+    <string name="default_pdf_intro_title">Open PDFs straight in Varagh</string>
+    <string name="default_pdf_intro_body">In the next window, pick Varagh and tap “Always”.</string>
+    <string name="default_pdf_clear_title">First, clear the current choice</string>
+    <string name="default_pdf_clear_body">“%1$s” opens PDFs right now. On the next screen tap Open by default → Clear defaults, then come back.</string>
+    <string name="default_pdf_is_default">Varagh is your PDF app ✓</string>
+    <string name="default_pdf_is_default_body">From now on, any PDF you tap in another app opens straight in Varagh.</string>
+    <string name="default_pdf_just_once_title">Opened in Varagh this time</string>
+    <string name="default_pdf_just_once_body">To keep it that way, try once more and tap “Always” this time.</string>
+    <string name="default_pdf_manual_title">From your phone\'s settings</string>
+    <string name="default_pdf_manual_body">Settings → Apps → Varagh → Open by default. Then open a PDF, pick Varagh and tap “Always”.</string>
+    <string name="default_pdf_manual_body_other">Settings → Apps → “%1$s” → Open by default → Clear defaults. Then open a PDF, pick Varagh and tap “Always”.</string>
+    <string name="default_pdf_continue">Continue</string>
+    <string name="default_pdf_try_again">Try again</string>
+    <string name="default_pdf_ok">OK</string>
+    <string name="default_pdf_later">Later</string>
+    <string name="default_pdf_yes">Yes</string>
+    <string name="default_pdf_never_ask">Don\'t ask again</string>
+    <string name="default_pdf_nudge_reading">Always open PDFs in Varagh?</string>
+    <string name="default_pdf_nudge_external">Open PDFs straight in Varagh next time?</string>
+    <string name="default_pdf_nudge_body">Two taps to set up, and every book remembers where you stopped.</string>
+    <string name="settings_section_files">Opening PDFs</string>
 </resources>

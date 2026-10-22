@@ -16,8 +16,8 @@ VARIANTS = {
     "icon-rounded": ("varagh-icon.svg", "App icon with rounded corners, transparent outside"),
     "icon-square": ("varagh-icon-square.svg", "Full-bleed square, no rounding (store art, favicons)"),
     "icon-round": ("varagh-icon-round.svg", "Circular icon"),
-    "mark-transparent": ("varagh-glyph.svg", "The mark alone (white vav + green dot), transparent background (for dark backgrounds)"),
-    "mark-dark": ("varagh-glyph-dark.svg", "The mark with a charcoal vav + green dot, transparent background (for light backgrounds)"),
+    "mark-transparent": ("varagh-glyph.svg", "The mark alone (white vav), transparent background (for dark backgrounds)"),
+    "mark-dark": ("varagh-glyph-dark.svg", "The mark with a charcoal vav, transparent background (for light backgrounds)"),
     "mark-mono": ("varagh-glyph-mono.svg", "The mark in one colour (charcoal), transparent background"),
 }
 
@@ -44,7 +44,7 @@ def main(dest):
             f.write(content)
     os.makedirs(dest, exist_ok=True)
     readme = ["# Varagh logo pack — «واو سبز» (Green Vav)", "",
-              "White Persian و on charcoal #2B2B2B with a green #1FB51F dot. Every PNG is exactly square (1:1).", "",
+              "White Persian و on charcoal #2B2B2B. Every PNG is exactly square (1:1).", "",
               "| Folder | What it is |", "|---|---|"]
 
     svg_dir = os.path.join(dest, "svg")

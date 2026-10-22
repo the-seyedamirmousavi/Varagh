@@ -29,4 +29,6 @@
     <string name="library_open_book">Read %1$s</string>
     <string name="library_book_details">Book details</string>
     <string name="library_percent">%1$s%%</string>
+    <string name="library_year_review_title">Your Varagh year is ready ✨</string>
+    <string name="library_year_review_body">%1$s in a few slides. Tap to take a look.</string>
 </resources>

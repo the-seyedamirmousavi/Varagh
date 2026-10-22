@@ -20,6 +20,10 @@ class VaraghDateFormatter(locale: Locale) {
     private val monthFormat = SimpleDateFormat("MMM", uLocale)
     private val timeFormat: DateFormat = DateFormat.getTimeInstance(DateFormat.SHORT, uLocale)
 
+    /** Solar Hijri month names in the UI language ("فروردین" / "Farvardin"), whatever calendar dates use. */
+    private val solarMonths: Array<String> =
+        android.icu.text.DateFormatSymbols(ULocale("${locale.language}@calendar=persian")).months
+
     fun date(epochMillis: Long): String = dateFormat.format(Date(epochMillis))
 
     fun dateTime(epochMillis: Long): String = date(epochMillis) + " · " + timeFormat.format(Date(epochMillis))
@@ -32,6 +36,9 @@ class VaraghDateFormatter(locale: Locale) {
         val midMonth = java.util.GregorianCalendar(year, month - 1, MID_MONTH_DAY).time
         return monthFormat.format(midMonth)
     }
+
+    /** Name of Solar Hijri [month] (1 = Farvardin ... 12 = Esfand). */
+    fun solarMonthName(month: Int): String = solarMonths.getOrElse(month - 1) { month.toString() }
 
     private companion object {
         const val MID_MONTH_DAY = 15

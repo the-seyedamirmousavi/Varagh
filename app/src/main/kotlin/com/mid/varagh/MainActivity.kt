@@ -26,6 +26,9 @@ import com.mid.varagh.core.model.AppLanguage
 import com.mid.varagh.core.model.DarkThemeConfig
 import com.mid.varagh.core.model.FeatureFlags
 import com.mid.varagh.core.model.UserPreferences
+import com.mid.varagh.core.sharing.GuidePdf
+import com.mid.varagh.feature.settings.defaultpdf.DefaultPdfViewModel
+import com.mid.varagh.ui.ReadingMomentsViewModel
 import com.mid.varagh.ui.VaraghApp
 import dagger.hilt.android.AndroidEntryPoint
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -76,6 +79,8 @@ class MainActivity : AppCompatActivity() {
     lateinit var analytics: Analytics
 
     private val viewModel: MainActivityViewModel by viewModels()
+    private val defaultPdf: DefaultPdfViewModel by viewModels()
+    private val moments: ReadingMomentsViewModel by viewModels()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
@@ -102,6 +107,9 @@ class MainActivity : AppCompatActivity() {
                 VaraghApp(
                     featureFlags = featureFlags,
                     openBookRequests = viewModel.openedBooks,
+                    defaultPdf = defaultPdf,
+                    moments = moments,
+                    showDebugYearPreview = BuildConfig.DEBUG,
                     onScreenChanged = { change ->
                         analytics.track(
                             AnalyticsEvents.SCREEN_VIEW,
@@ -122,10 +130,12 @@ class MainActivity : AppCompatActivity() {
         handleViewIntent(intent)
     }
 
-    /** "Open with Varagh" from the system: import the PDF and show it. */
+    /** "Open with Varagh" from the system: import the PDF and show it (except the default-PDF guide). */
     private fun handleViewIntent(intent: android.content.Intent?) {
         val data = intent?.data ?: return
-        if (intent.action == android.content.Intent.ACTION_VIEW) viewModel.openExternalPdf(data.toString())
+        if (intent.action != android.content.Intent.ACTION_VIEW) return
+        // Our own guide PDF coming back means the reader picked Varagh in the system dialog: never import it.
+        if (GuidePdf.isGuide(this, data)) defaultPdf.onGuideOpened() else viewModel.openExternalPdf(data.toString())
     }
 
     /** Persian is the default UI language; the choice is stored by AppCompat and survives restarts. */

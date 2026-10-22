@@ -1,6 +1,5 @@
 package com.mid.varagh.feature.profile
 
-import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -68,7 +67,9 @@ import com.mid.varagh.core.model.AuthState
 import com.mid.varagh.core.model.BookWithProgress
 import com.mid.varagh.core.model.FeatureFlags
 import com.mid.varagh.core.model.UserProfile
-import com.mid.varagh.feature.profile.share.ShareCardText
+import com.mid.varagh.core.sharing.ShareCardSheet
+import com.mid.varagh.core.sharing.ShareCardText
+import com.mid.varagh.core.sharing.ShareFormat
 import java.io.File
 import kotlin.math.roundToInt
 import com.mid.varagh.core.designsystem.R as DesignR
@@ -83,21 +84,27 @@ internal fun ProfileScreenRoute(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
     val context = LocalContext.current
-    val chooserTitle = stringResource(R.string.profile_share_chooser)
+    val shareRequest by viewModel.shareRequest.collectAsStateWithLifecycle()
+    val tagline = stringResource(com.mid.varagh.core.sharing.R.string.share_footer_tagline)
     LaunchedEffect(viewModel) {
         viewModel.eventFlow.collect { event ->
             when (event) {
-                is ProfileEvent.Share -> {
-                    val send = Intent(Intent.ACTION_SEND).apply {
-                        type = "image/png"
-                        putExtra(Intent.EXTRA_STREAM, event.uri)
-                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                    }
-                    context.startActivity(Intent.createChooser(send, chooserTitle))
-                }
                 is ProfileEvent.Failed -> snackbar.showSnackbar(context.getString(errorMessageRes(event.error)))
             }
         }
+    }
+    shareRequest?.let { request ->
+        ShareCardSheet(
+            title = stringResource(R.string.profile_share_sheet_title),
+            subtitle = request.text.title,
+            celebrate = false,
+            facebookAppId = viewModel.featureFlags.facebookAppId,
+            render = { format -> viewModel.renderShare(format, tagline) },
+            onShown = viewModel::onShareShown,
+            onShared = viewModel::onShared,
+            onDismiss = viewModel::onShareDismissed,
+            initialFormat = ShareFormat.Square,
+        )
     }
     val avatarPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         uri?.let { viewModel.onAvatarPicked(it.toString()) }

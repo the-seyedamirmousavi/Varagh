@@ -29,4 +29,6 @@
     <string name="library_open_book">خواندن %1$s</string>
     <string name="library_book_details">جزئیات کتاب</string>
     <string name="library_percent">٪%1$s</string>
+    <string name="library_year_review_title">سالِ ورقیِ تو آماده است ✨</string>
+    <string name="library_year_review_body">سال %1$s در چند اسلاید؛ لمس کن و ببین.</string>
 </resources>

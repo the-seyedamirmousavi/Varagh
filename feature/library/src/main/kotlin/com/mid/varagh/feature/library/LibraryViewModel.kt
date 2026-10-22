@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.mid.varagh.core.domain.repository.BookRepository
 import com.mid.varagh.core.domain.repository.UserPreferencesRepository
+import com.mid.varagh.core.domain.usecase.GetYearReviewOfferUseCase
 import com.mid.varagh.core.domain.usecase.ImportBookUseCase
 import com.mid.varagh.core.domain.usecase.ImportResult
 import com.mid.varagh.core.model.BookWithProgress
@@ -20,6 +21,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.receiveAsFlow
@@ -141,4 +143,11 @@ class LibraryViewModel @Inject constructor(
         const val SEARCH_DEBOUNCE_MS = 250L
         const val STOP_TIMEOUT_MS = 5_000L
     }
+}
+
+/** The Solar Hijri year whose «سالِ ورقیِ من» card the library shows (15 Esfand to 15 Farvardin, enough data), or null. */
+@HiltViewModel
+class YearReviewOfferViewModel @Inject constructor(offer: GetYearReviewOfferUseCase) : ViewModel() {
+    val year: StateFlow<Int?> = flow { emit(runCatching { offer() }.getOrNull()) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 }

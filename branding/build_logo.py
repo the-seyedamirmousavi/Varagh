@@ -1,4 +1,4 @@
-"""Builds every logo file from one definition of the "واو سبز" (Green Vav) mark.
+"""Builds every logo file from one definition of the "واو سبز" (Green Vav) mark (the vav alone; the green dot was dropped).
 
 Run:  python branding/build_logo.py
 Needs Google Chrome (headless) only to rasterise the SVGs to PNG.
@@ -19,20 +19,18 @@ CHROME = next((p for p in (
 ) if os.path.exists(p)), None)
 
 CHARCOAL = "#2B2B2B"
-GREEN = "#1FB51F"
 WHITE = "#FFFFFF"
 
-# The mark in a 180x180 box: loop, tail and dot. Its bounding box is x 27.5..152, y 39.5..156.5,
+# The mark in a 180x180 box: loop and tail. Its bounding box is x 27.5..136.5, y 39.5..156.5,
 # so (CX, CY) is where its centre sits before it is moved to the middle of a canvas.
-CX, CY = 89.75, 98.0
+CX, CY = 82.0, 98.0
 
 
-def glyph(fill=WHITE, dot=GREEN, extra=""):
+def glyph(fill=WHITE, extra=""):
     return (
         f'<g fill="none" stroke="{fill}" stroke-width="13" stroke-linecap="round"{extra}>'
         '<circle cx="110" cy="66" r="20"/>'
         '<path d="M130 66C130 118 120 150 78 150C58 150 44 144 34 134"/></g>'
-        f'<circle cx="142" cy="134" r="10" fill="{dot}"/>'
     )
 
 
@@ -54,9 +52,9 @@ FILES = {
     # the mark alone on transparent
     "varagh-glyph.svg": svg(placed()),
     # one colour (Android 13 themed icons, stamps, embossing)
-    # charcoal vav + green dot, for light backgrounds
+    # charcoal vav, for light backgrounds
     "varagh-glyph-dark.svg": svg(placed(fill=CHARCOAL)),
-    "varagh-glyph-mono.svg": svg(placed(dot=CHARCOAL, fill=CHARCOAL)),
+    "varagh-glyph-mono.svg": svg(placed(fill=CHARCOAL)),
     "varagh-icon-round.svg": svg(f'<circle cx="90" cy="90" r="90" fill="{CHARCOAL}"/>{placed(0.8)}'),
 }
 

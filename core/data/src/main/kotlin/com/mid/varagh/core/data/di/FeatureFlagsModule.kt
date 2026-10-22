@@ -24,5 +24,7 @@ object FeatureFlagsModule {
         apiBaseUrl = BuildConfig.API_BASE_URL,
         isDebugBuild = BuildConfig.DEBUG,
         oidcRedirectUri = BuildConfig.OIDC_REDIRECT_URI,
+        shareLink = BuildConfig.SHARE_LINK,
+        facebookAppId = BuildConfig.FACEBOOK_APP_ID,
     )
 }

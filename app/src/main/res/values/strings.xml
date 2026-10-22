@@ -8,4 +8,15 @@
     <string name="nav_social">کتاب‌خوان‌ها</string>
     <string name="nav_profile">نمایه</string>
     <string name="nav_settings">تنظیمات</string>
+    <string name="celebrate_finished_title">تبریک! «%1$s» تمام شد</string>
+    <string name="celebrate_finished_subtitle">یک کتاب دیگر به قفسهٔ خوانده‌هایت اضافه شد. دوست داری با بقیه هم قسمتش کنی؟</string>
+    <string name="celebrate_streak_title">زنجیرهٔ %1$s روزه! 🔥</string>
+    <string name="celebrate_streak_subtitle">%1$s روز پشت سر هم خواندی. همین‌طور ادامه بده.</string>
+    <string name="card_finished_eyebrow">این کتاب را تمام کردم</string>
+    <string name="card_finished_stats">در %1$s روز، با %2$s مطالعه</string>
+    <string name="card_finished_date">تمام شد در %1$s</string>
+    <string name="card_hours">%1$s ساعت</string>
+    <string name="card_minutes">%1$s دقیقه</string>
+    <string name="card_streak_eyebrow">زنجیرهٔ مطالعه</string>
+    <string name="card_streak_caption">روز پشت سر هم خواندم</string>
 </resources>

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="share_format_story">Story</string>
+    <string name="share_format_square">Square</string>
+    <string name="share_preview">Image preview</string>
+    <string name="share_to_instagram_story">Instagram story</string>
+    <string name="share_other_apps">Send with another app</string>
+    <string name="share_save_to_gallery">Save to gallery</string>
+    <string name="share_saved_to_gallery">Saved to your gallery ✓</string>
+    <string name="share_save_failed">Could not save. Please try again.</string>
+    <string name="share_chooser_title">Share with…</string>
+    <string name="share_later">Later</string>
+    <string name="share_footer_tagline">I read with Varagh</string>
+</resources>

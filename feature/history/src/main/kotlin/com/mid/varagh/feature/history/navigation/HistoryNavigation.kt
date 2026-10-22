@@ -6,6 +6,8 @@ import androidx.navigation.NavOptions
 import androidx.navigation.compose.composable
 import com.mid.varagh.feature.history.BookDetailScreenRoute
 import com.mid.varagh.feature.history.HistoryScreenRoute
+import com.mid.varagh.feature.history.yearreview.YearArchiveScreenRoute
+import com.mid.varagh.feature.history.yearreview.YearReviewScreenRoute
 import kotlinx.serialization.Serializable
 
 @Serializable
@@ -13,6 +15,17 @@ data object HistoryRoute
 
 @Serializable
 data class BookDetailRoute(val bookId: Long)
+
+/** «سالِ ورقیِ من» for a Solar Hijri [year]; [source] (library | history | debug) is for analytics. */
+@Serializable
+data class YearReviewRoute(val year: Int, val source: String)
+
+@Serializable
+data object YearArchiveRoute
+
+fun NavController.navigateToYearReview(year: Int, source: String) = navigate(YearReviewRoute(year, source))
+
+fun NavController.navigateToYearArchive() = navigate(YearArchiveRoute)
 
 fun NavController.navigateToHistory(navOptions: NavOptions? = null) = navigate(HistoryRoute, navOptions)
 
@@ -28,9 +41,19 @@ fun NavGraphBuilder.historyScreens(
     onRead: (bookId: Long, startPage: Int) -> Unit,
     onBack: () -> Unit,
     readersOfBook: (@androidx.compose.runtime.Composable (remoteBookId: String) -> Unit)? = null,
+    onOpenYearArchive: () -> Unit = {},
+    onOpenYearReview: (year: Int, source: String) -> Unit = { _, _ -> },
+    /** Debug builds: the archive also offers the current year, outside its window. */
+    showDebugYearPreview: Boolean = false,
 ) {
     composable<HistoryRoute> {
-        HistoryScreenRoute(onOpenBook = onOpenBookDetail)
+        HistoryScreenRoute(onOpenBook = onOpenBookDetail, onOpenYearArchive = onOpenYearArchive)
+    }
+    composable<YearArchiveRoute> {
+        YearArchiveScreenRoute(onBack = onBack, onOpenYear = onOpenYearReview, showDebugPreview = showDebugYearPreview)
+    }
+    composable<YearReviewRoute> {
+        YearReviewScreenRoute(onClose = onBack)
     }
     composable<BookDetailRoute> {
         BookDetailScreenRoute(onBack = onBack, onRead = onRead, readersOfBook = readersOfBook)

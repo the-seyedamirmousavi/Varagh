@@ -61,6 +61,7 @@ android {
 }
 
 dependencies {
+    implementation(project(":core:sharing"))
     implementation(project(":core:model"))
     implementation(project(":core:domain"))
     implementation(project(":core:data"))

@@ -15,8 +15,9 @@ fun NavController.navigateToLibrary(navOptions: NavOptions? = null) = navigate(L
 fun NavGraphBuilder.libraryScreen(
     onOpenBook: (bookId: Long) -> Unit,
     onOpenBookDetails: (bookId: Long) -> Unit,
+    onOpenYearReview: (year: Int) -> Unit = {},
 ) {
     composable<LibraryRoute> {
-        LibraryScreenRoute(onOpenBook = onOpenBook, onOpenDetails = onOpenBookDetails)
+        LibraryScreenRoute(onOpenBook = onOpenBook, onOpenDetails = onOpenBookDetails, onOpenYearReview = onOpenYearReview)
     }
 }

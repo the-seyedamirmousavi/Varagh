@@ -2,4 +2,6 @@
 <paths>
     <!-- Only the share-card folder in the cache is exposed. -->
     <cache-path name="share" path="share/" />
+    <!-- The sample PDF used to make Varagh the default PDF app ("guide/varagh-guide.pdf"). -->
+    <cache-path name="guide" path="guide/" />
 </paths>

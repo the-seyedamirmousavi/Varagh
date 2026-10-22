@@ -52,4 +52,22 @@ object AnalyticsEvents {
     const val LOGOUT = "logout"
 
     const val SETTING_CHANGED = "setting_changed"
+
+    /** The "make Varagh your PDF app" suggestion. props: trigger (reading | external | settings), status (varagh | none | other). */
+    const val DEFAULT_PDF_PROMPT_SHOWN = "default_pdf_prompt_shown"
+    const val DEFAULT_PDF_PROMPT_ACCEPTED = "default_pdf_prompt_accepted"
+    const val DEFAULT_PDF_PROMPT_DISMISSED = "default_pdf_prompt_dismissed"
+    const val DEFAULT_PDF_PROMPT_NEVER_ASK = "default_pdf_prompt_never_ask"
+    const val DEFAULT_PDF_BECAME_DEFAULT = "default_pdf_became_default"
+
+    /** Once per install: which app opened PDFs the first time the app looked. props: status, app. */
+    const val DEFAULT_PDF_INITIAL_STATUS = "default_pdf_initial_status"
+
+    /** A share card was shown / sent. props: type (reading | finished | streak | year), format (square | story), target (instagram | share | gallery). */
+    const val SHARE_CARD_SHOWN = "share_card_shown"
+    const val SHARE_CARD_SHARED = "share_card_shared"
+
+    /** The year in review was opened / read to the last slide. props: year, source (library | history | debug). */
+    const val YEAR_REVIEW_OPENED = "year_review_opened"
+    const val YEAR_REVIEW_COMPLETED = "year_review_completed"
 }

@@ -24,6 +24,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
@@ -39,17 +40,24 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navOptions
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mid.varagh.core.designsystem.motion.VaraghMotion
 import com.mid.varagh.core.designsystem.theme.VaraghDimens
 import com.mid.varagh.core.designsystem.theme.VaraghSpacing
 import com.mid.varagh.core.model.FeatureFlags
 import com.mid.varagh.feature.history.navigation.historyScreens
 import com.mid.varagh.feature.history.navigation.navigateToBookDetail
+import com.mid.varagh.feature.history.navigation.navigateToYearArchive
+import com.mid.varagh.feature.history.navigation.navigateToYearReview
 import com.mid.varagh.feature.library.navigation.LibraryRoute
 import com.mid.varagh.feature.library.navigation.libraryScreen
 import com.mid.varagh.feature.profile.navigation.profileScreen
+import com.mid.varagh.feature.reader.navigation.ReaderRoute
 import com.mid.varagh.feature.reader.navigation.navigateToReader
 import com.mid.varagh.feature.reader.navigation.readerScreen
+import com.mid.varagh.feature.settings.defaultpdf.DefaultPdfFlowHost
+import com.mid.varagh.feature.settings.defaultpdf.DefaultPdfNudgeCard
+import com.mid.varagh.feature.settings.defaultpdf.DefaultPdfViewModel
 import com.mid.varagh.feature.settings.navigation.settingsScreens
 import com.mid.varagh.feature.social.ReadersOfBookSection
 import com.mid.varagh.feature.social.navigation.navigateToLogin
@@ -70,13 +78,25 @@ fun VaraghApp(
     onTabSelected: (tab: String, from: String?, reselect: Boolean) -> Unit = { _, _, _ -> },
     /** Library ids of PDFs opened from outside the app ("Open with"); each is shown in the reader. */
     openBookRequests: kotlinx.coroutines.flow.Flow<Long> = kotlinx.coroutines.flow.emptyFlow(),
+    /** The "make Varagh the default PDF app" flow (activity-scoped); null in tests. */
+    defaultPdf: DefaultPdfViewModel? = null,
+    /** Celebrations and the after-reading suggestion (activity-scoped); null in tests. */
+    moments: ReadingMomentsViewModel? = null,
+    /** Debug builds can open this year's report outside its Esfand/Farvardin window. */
+    showDebugYearPreview: Boolean = false,
 ) {
     val destinations = remember(featureFlags) { TopLevelDestination.visible(featureFlags) }
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentDestination = backStackEntry?.destination
     LaunchedEffect(openBookRequests) {
-        openBookRequests.collect { navController.navigateToReader(it) }
+        openBookRequests.collect {
+            moments?.onExternalBook(it)
+            navController.navigateToReader(it)
+        }
     }
+    // Nothing is offered over the open book; leaving the reader is when celebrations and suggestions appear.
+    val onReader = currentDestination?.hasRoute(ReaderRoute::class) == true
+    LaunchedEffect(onReader, moments) { moments?.onReaderVisible(onReader) }
     val tracker = remember { ScreenTracker() }
     LaunchedEffect(currentDestination?.route) {
         currentDestination?.route?.let { route ->
@@ -121,6 +141,7 @@ fun VaraghApp(
                 libraryScreen(
                     onOpenBook = { navController.navigateToReader(it) },
                     onOpenBookDetails = navController::navigateToBookDetail,
+                    onOpenYearReview = { navController.navigateToYearReview(it, "library") },
                 )
                 readerScreen(onBack = navController::popBackStack)
                 historyScreens(
@@ -132,6 +153,9 @@ fun VaraghApp(
                     } else {
                         null
                     },
+                    onOpenYearArchive = navController::navigateToYearArchive,
+                    onOpenYearReview = navController::navigateToYearReview,
+                    showDebugYearPreview = showDebugYearPreview,
                 )
                 profileScreen(
                     onOpenBook = { navController.navigateToReader(it) },
@@ -146,6 +170,31 @@ fun VaraghApp(
                     onOpenReader = { navController.navigateToReader(it) },
                     onSignIn = { if (featureFlags.isAuthEnabled) navController.navigateToLogin() },
                 )
+            }
+            if (defaultPdf != null) {
+                DefaultPdfFlowHost(defaultPdf)
+                val nudge by defaultPdf.nudge.collectAsStateWithLifecycle()
+                nudge?.let {
+                    DefaultPdfNudgeCard(
+                        nudge = it,
+                        onYes = defaultPdf::onNudgeAccepted,
+                        onLater = defaultPdf::onNudgeLater,
+                        onNeverAsk = defaultPdf::onNudgeNeverAsk,
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .padding(VaraghSpacing.ScreenGutter),
+                    )
+                }
+            }
+            if (moments != null) {
+                val request by moments.nudgeRequest.collectAsStateWithLifecycle()
+                LaunchedEffect(request) {
+                    val trigger = request ?: return@LaunchedEffect
+                    defaultPdf?.offerNudge(trigger)
+                    moments.onNudgeHandled()
+                }
+                val celebration by moments.celebration.collectAsStateWithLifecycle()
+                celebration?.let { CelebrationHost(it, moments, featureFlags.shareLink, featureFlags.facebookAppId) }
             }
         }
     }

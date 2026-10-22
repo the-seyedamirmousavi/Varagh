@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Themed-icon version of the foreground: the vav and its dot in one colour (the system tints it). -->
+<!-- Themed-icon version of the foreground: the vav in one colour (the system tints it). -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
@@ -8,7 +8,7 @@
     <group
         android:scaleX="0.4200"
         android:scaleY="0.4200"
-        android:translateX="16.305"
+        android:translateX="19.560"
         android:translateY="12.840">
         <!-- The loop of the vav -->
         <path
@@ -21,9 +21,5 @@
             android:strokeColor="#FFFFFF"
             android:strokeWidth="13"
             android:strokeLineCap="round" />
-        <!-- The green dot -->
-        <path
-            android:fillColor="#FFFFFF"
-            android:pathData="M152,134a10,10 0 1,0 -20,0a10,10 0 1,0 20,0" />
     </group>
 </vector>

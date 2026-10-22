@@ -3,24 +3,30 @@ package com.mid.varagh.feature.profile
 import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.mid.varagh.core.domain.Analytics
 import com.mid.varagh.core.domain.repository.AuthRepository
 import com.mid.varagh.core.domain.repository.AvatarStore
 import com.mid.varagh.core.domain.repository.UserProfileRepository
 import com.mid.varagh.core.domain.usecase.ObserveCurrentlyReadingUseCase
 import com.mid.varagh.core.domain.usecase.ObserveReadingStatsUseCase
+import com.mid.varagh.core.model.AnalyticsEvents
 import com.mid.varagh.core.model.AuthState
 import com.mid.varagh.core.model.BookWithProgress
 import com.mid.varagh.core.model.FeatureFlags
 import com.mid.varagh.core.model.ReadingStats
 import com.mid.varagh.core.model.UserProfile
-import com.mid.varagh.feature.profile.share.ShareCardRenderer
-import com.mid.varagh.feature.profile.share.ShareCardText
+import com.mid.varagh.core.sharing.ShareCard
+import com.mid.varagh.core.sharing.ShareCardRenderer
+import com.mid.varagh.core.sharing.ShareCardText
+import com.mid.varagh.core.sharing.ShareFooter
+import com.mid.varagh.core.sharing.ShareFormat
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
@@ -36,8 +42,12 @@ data class ProfileUiState(
     val sharing: Boolean = false,
 )
 
+/** The "I'm reading" card the reader asked to share; the sheet shows it until they send it or say later. */
+data class ShareRequest(val text: ShareCardText, val coverPath: String?, val progress: Float) {
+    val card: ShareCard get() = ShareCard.Reading(text, coverPath, progress)
+}
+
 sealed interface ProfileEvent {
-    data class Share(val uri: Uri) : ProfileEvent
     data class Failed(val error: Throwable) : ProfileEvent
 }
 
@@ -47,12 +57,15 @@ class ProfileViewModel @Inject constructor(
     private val avatars: AvatarStore,
     private val shareCards: ShareCardRenderer,
     private val auth: AuthRepository,
+    private val analytics: Analytics,
     val featureFlags: FeatureFlags,
     observeCurrentlyReading: ObserveCurrentlyReadingUseCase,
     observeStats: ObserveReadingStatsUseCase,
 ) : ViewModel() {
 
     private val sharing = MutableStateFlow(false)
+    private val shareRequestState = MutableStateFlow<ShareRequest?>(null)
+    val shareRequest: StateFlow<ShareRequest?> = shareRequestState.asStateFlow()
     private val events = Channel<ProfileEvent>(Channel.BUFFERED)
     val eventFlow: Flow<ProfileEvent> = events.receiveAsFlow()
 
@@ -87,24 +100,37 @@ class ProfileViewModel @Inject constructor(
 
     fun onLogout() = launchSafely { auth.logout() }
 
+    /** Opens the share sheet with a preview; nothing is drawn until the sheet asks for a format. */
     fun onShare(text: ShareCardText) {
         val reading = uiState.value.currentlyReading ?: return
-        launchSafely {
-            sharing.value = true
-            try {
-                val uri = shareCards.render(text, reading.book.coverPath, reading.progress?.percent ?: 0f)
-                events.send(ProfileEvent.Share(uri))
-            } finally {
-                sharing.value = false
-            }
+        shareRequestState.value = ShareRequest(text, reading.book.coverPath, reading.progress?.percent ?: 0f)
+    }
+
+    fun onShareDismissed() {
+        shareRequestState.value = null
+    }
+
+    suspend fun renderShare(format: ShareFormat, tagline: String): Uri {
+        val request = requireNotNull(shareRequestState.value)
+        sharing.value = true
+        try {
+            return shareCards.render(request.card, format, ShareFooter(tagline, featureFlags.shareLink))
+        } finally {
+            sharing.value = false
         }
     }
+
+    fun onShareShown(format: String) = analytics.track(AnalyticsEvents.SHARE_CARD_SHOWN, SCREEN, mapOf("type" to "reading", "format" to format))
+
+    fun onShared(format: String, target: String) =
+        analytics.track(AnalyticsEvents.SHARE_CARD_SHARED, SCREEN, mapOf("type" to "reading", "format" to format, "target" to target))
 
     private fun launchSafely(block: suspend () -> Unit) {
         viewModelScope.launch { runCatching { block() }.onFailure { events.send(ProfileEvent.Failed(it)) } }
     }
 
     companion object {
+        private const val SCREEN = "profile"
         const val MAX_NAME = 40
         const val MAX_BIO = 160
         private val UsernameAllowed = Regex("[^a-z0-9_.]")

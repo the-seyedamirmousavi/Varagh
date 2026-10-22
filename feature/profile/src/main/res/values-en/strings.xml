@@ -14,7 +14,7 @@
     <string name="profile_percent_read">%1$s%% read</string>
     <string name="profile_continue">Continue</string>
     <string name="profile_share">Share</string>
-    <string name="profile_share_chooser">Share what you\'re reading</string>
+    <string name="profile_share_sheet_title">Share what you\'re reading</string>
     <string name="profile_share_eyebrow">I\'m reading</string>
     <string name="profile_app_name">Varagh</string>
     <string name="profile_public">Public profile</string>
