@@ -95,6 +95,7 @@ Route::prefix('admin')->name('panel.')->group(function () {
         Route::post('/categories', [PanelController::class, 'saveCategory'])->name('categories.save');
         Route::post('/categories/{id}/delete', [PanelController::class, 'deleteCategory'])->name('categories.delete');
 
+        Route::get('/premium-orders', [PanelController::class, 'premiumOrders'])->name('premium-orders');
         Route::get('/orders', [PanelController::class, 'orders'])->name('orders');
         Route::post('/orders/{id}/refund', [PanelController::class, 'refund'])->name('orders.refund');
         Route::post('/entitlements', [PanelController::class, 'grant'])->name('entitlements.grant');

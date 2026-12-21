@@ -77,10 +77,11 @@ class AdminImportApiTest extends TestCase
 
         $list = $this->getJson('/v1/admin/users?q='.urlencode(explode('@', $reader->email)[0]), $this->h($admin))->assertOk()->json();
         $this->assertSame($reader->userId, $list['items'][0]['id']);
+
         $this->assertSame(['USER'], $list['items'][0]['roles']);
 
         $this->patchJson("/v1/admin/users/{$reader->userId}", ['enabled' => false], $this->h($admin))->assertOk()->assertJsonPath('enabled', false);
-        $this->postJson('/v1/auth/login', ['email' => $reader->email, 'password' => 'correct horse battery'])->assertUnauthorized();
+        $this->postJson('/v1/auth/login', ['email' => $reader->email, 'password' => 'correct horse battery'])->assertForbidden();
         $this->patchJson("/v1/admin/users/{$reader->userId}", ['enabled' => true, 'admin' => true], $this->h($admin))->assertOk()->assertJsonPath('roles', ['USER', 'ADMIN']);
         $this->patchJson("/v1/admin/users/{$admin->userId}", ['enabled' => false], $this->h($admin))->assertStatus(409);
 

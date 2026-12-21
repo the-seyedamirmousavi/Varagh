@@ -59,6 +59,15 @@ class PreparationRequestTest extends TestCase
         foreach ($task['stages'] as $stage) {
             $data = $lease + ['language'=>$task['targetLanguage'],'stage'=>$stage,'version'=>1,'algorithm'=>\App\Http\Controllers\Panel\StudioCommandController::standardAlgorithm($stage,1),
                 'files'=>['fixture'=>hash('sha256',$stage)]];
+            if ($stage === 'QUALITY_CONTROL' || $stage === 'BUILD_FINAL_BOOK') {
+                $data['version'] = $stage === 'QUALITY_CONTROL' ? 3 : 11;
+                $data['algorithm'] = \App\Http\Controllers\Panel\StudioCommandController::standardAlgorithm($stage, $data['version']);
+                $data['files']['reviewed.txt'] = hash('sha256', 'reviewed translation');
+                if ($stage === 'BUILD_FINAL_BOOK') {
+                    $data['files']['book.pdf'] = hash('sha256', 'final book');
+                    $data['files']['contents.json'] = hash('sha256', 'contents');
+                }
+            }
             if ($stage === 'WRITE_STORE_DESCRIPTION') $data['metadata']['descriptions'][$task['targetLanguage']] = 'معرفی کتاب';
             if ($stage === 'SET_CATEGORIES') {
                 $category = \App\Models\Category::create(['slug'=>'test-reader','name_fa'=>'خواندن','name_en'=>'Reading']);

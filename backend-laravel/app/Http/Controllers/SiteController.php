@@ -139,7 +139,7 @@ class SiteController extends Controller
     /** Where to get the app, and its QR code (every page has a way to download). */
     private function download(): array
     {
-        $url = (string) config('varagh.site.download_url');
+        $url = route('site.download.apk');
 
         return [
             'downloadUrl' => $url,

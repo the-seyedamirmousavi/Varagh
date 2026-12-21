@@ -11,6 +11,39 @@ use Tests\TestCase;
 /** The admin panel: its own sign-in, every page rendering, and the forms doing what they say. */
 class PanelTest extends TestCase
 {
+    public function test_admin_sees_premium_orders_and_their_separate_subscription_status(): void
+    {
+        $url = '/admin/premium-orders';
+        $this->get($url)->assertRedirect(route('panel.login'));
+        $this->panelAdmin();
+        $buyer = $this->register();
+        $username = DB::table('users')->where('id', $buyer->userId)->value('username');
+        $order = [
+            'user_id' => $buyer->userId,
+            'plan_id' => DB::table('premium_plans')->value('id'),
+            'days' => 30,
+            'amount' => 500000,
+            'currency' => 'IRR',
+        ];
+        $paid = \App\Models\PremiumOrder::create($order + [
+            'plan_name' => 'اشتراک آزمایشی پرداخت‌شده', 'status' => 'PAID', 'paid_at' => now(),
+        ]);
+        \App\Models\PremiumOrder::create($order + [
+            'plan_name' => 'اشتراک آزمایشی در انتظار', 'status' => 'PENDING',
+        ]);
+        \App\Models\PremiumSubscription::create([
+            'user_id' => $buyer->userId, 'order_id' => $paid->id, 'source' => 'PURCHASE',
+            'starts_at' => now()->subMonth(), 'ends_at' => now()->subDay(),
+        ]);
+
+        $this->get($url)->assertOk()
+            ->assertSee($username)->assertSee('اشتراک آزمایشی پرداخت‌شده')
+            ->assertSee('پرداخت‌شده')->assertSee('منقضی شده')
+            ->assertSee('اشتراک آزمایشی در انتظار');
+        $this->get($url.'?status=PENDING')->assertOk()
+            ->assertSee('اشتراک آزمایشی در انتظار')->assertDontSee('اشتراک آزمایشی پرداخت‌شده');
+    }
+
     private function panelAdmin(): Session
     {
         $admin = $this->registerAdmin();
@@ -31,7 +64,7 @@ class PanelTest extends TestCase
     {
         $this->panelAdmin();
         $this->get('/admin?days=7')->assertOk()
-            ->assertSee('تعامل کاربران')->assertSee('جزئیات روزانه بر اساس نوع تعامل')
+            ->assertSee('تعامل کاربران')->assertSee('از باز کردن اپ تا خواندن')
             ->assertSee('نیاز به توجه');
     }
 
@@ -305,7 +338,7 @@ class PanelTest extends TestCase
         User::whereKey($reader->userId)->update(['phone' => '+989120000111']);
         $this->get("/admin/users/{$reader->userId}")->assertOk()->assertSee('+989120000111');
         $this->post("/admin/users/{$reader->userId}", ['enabled' => '0'])->assertSessionHas('ok');
-        $this->postJson('/v1/auth/login', ['email' => $reader->email, 'password' => 'correct horse battery'])->assertUnauthorized();
+        $this->postJson('/v1/auth/login', ['email' => $reader->email, 'password' => 'correct horse battery'])->assertForbidden();
         $this->post("/admin/users/{$reader->userId}", ['enabled' => '1'])->assertSessionHas('ok');
         $this->post("/admin/users/{$reader->userId}", ['admin' => '1'])->assertSessionHas('ok');
         $this->assertTrue(User::find($reader->userId)->isAdmin());

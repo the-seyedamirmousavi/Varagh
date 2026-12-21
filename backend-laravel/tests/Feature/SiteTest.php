@@ -47,13 +47,12 @@ class SiteTest extends TestCase
 
     public function test_the_home_page_shows_books_and_the_way_to_the_app(): void
     {
-        config(['varagh.site.download_url' => 'https://varagh.m-id.ir/download/varagh.apk']);
         $admin = $this->registerAdmin();
         $title = self::unique('کتاب خانه');
         $this->publishedBook($admin, $title, 0, self::samplePdf(1000), 0);
         $this->adminCreateBook($admin, self::unique('پیش‌نویس پنهان'), 0); // drafts never show
 
-        $page = $this->get('/')->assertOk()->assertSee($title)->assertSee('https://varagh.m-id.ir/download/varagh.apk', false)
+        $page = $this->get('/')->assertOk()->assertSee($title)->assertSee(route('site.download.apk'), false)
             ->assertSee('<svg', false)->assertSee('aria-label="QR"', false)->assertDontSee('پیش‌نویس پنهان');
         $this->assertStringContainsString('dir="rtl"', $page->getContent());
     }

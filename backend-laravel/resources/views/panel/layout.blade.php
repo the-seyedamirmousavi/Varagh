@@ -196,6 +196,7 @@ $nav = [
   ['کاربران', [
     ['panel.users', 'کاربران', 'users', 'panel.users*'],
     ['panel.premium', 'اشتراک طلایی', 'crown', 'panel.premium*'],
+    ['panel.premium-orders', 'خرید اشتراک', 'cart', 'panel.premium-orders'],
     ['panel.orders', 'هدیهٔ کتاب', 'cart', 'panel.orders*'],
     ['panel.push', 'ارسال اعلان', 'bell', 'panel.push*'],
     ['panel.feedback', 'نظرها و نظرسنجی', 'eye', 'panel.feedback*'],

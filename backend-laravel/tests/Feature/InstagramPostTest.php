@@ -17,8 +17,8 @@ class InstagramPostTest extends TestCase
         $this->getJson($url,$headers)->assertOk()->assertJsonPath('latest',null);
         $data = ['language'=>'fa','version'=>1,'caption'=>'مخلوق ویکتور'];
         $this->postJson($url,$data,$headers)->assertUnprocessable();
-        $this->markTestSkippedUnlessFixture();
-        $path = getenv('VARAGH_TEST_POST');
+        $path = getenv('VARAGH_TEST_POST') ?: storage_path('ig-fixture.jpg');
+        $this->assertFileExists($path);
         $hash = hash_file('sha256',$path);
         try {
             $data['image'] = UploadedFile::fake()->createWithContent('post.jpg',file_get_contents($path));
@@ -30,8 +30,4 @@ class InstagramPostTest extends TestCase
         }
     }
 
-    private function markTestSkippedUnlessFixture(): void
-    {
-        if (!is_file((string)getenv('VARAGH_TEST_POST'))) $this->markTestSkipped('Provide VARAGH_TEST_POST JPEG');
-    }
 }

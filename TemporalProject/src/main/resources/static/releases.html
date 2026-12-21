@@ -8,7 +8,7 @@ h1,h2{font-size:20px;margin:0}p{color:#bdcad6}input,button{font:inherit;border-r
 input{border:1px dashed #7192aa;direction:ltr}button{background:#69d8bb;color:#102c25;cursor:pointer;border:0;margin-top:18px;font-weight:bold}button:disabled{opacity:.5}output{display:block;margin-top:10px}
 </style>
 <nav><a href="/">داشبورد</a><a href="/models.html">مدل‌ها</a><strong>انتشار اندروید</strong></nav>
-<section><h1>نسخهٔ روی سایت</h1><p id="info">در حال بررسی…</p><a hidden id="link" href="https://varagh.m-id.ir/download/varagh.apk">دانلود مستقیم ورق ↓</a></section>
+<section><h1>نسخهٔ روی سایت</h1><p id="info">در حال بررسی…</p><a hidden id="link">دانلود مستقیم ورق ↓</a></section>
 <form><h2>انتشار نسخهٔ جدید</h2><p>فایل APK امضاشدهٔ ورق را انتخاب کن. بعد از بررسی امضا و کد نسخه، لینک دانلود سایت به‌روز می‌شود.</p>
 <input aria-label="انتخاب فایل" required type="file" name="apk" accept=".apk"><button>انتشار روی سایت ورق</button><output aria-live="polite"></output></form>
 <script>
@@ -19,10 +19,12 @@ async function api(body){
  return res.json()
 }
 async function refresh(){
- try{const {release:r}=await api();
+ const link=document.querySelector('#link');
+ try{const {release:r,downloadUrl}=await api();
  document.querySelector('#info').textContent=r?'نسخهٔ '+r.version+'  ·  کد '+r.code+'  ·  '+(r.bytes/1048576).toFixed(1)+' مگابایت':'هنوز نسخه‌ای منتشر نشده است.';
- document.querySelector('#link').hidden=!r
- }catch(e){document.querySelector('#info').textContent=e.message}
+ if(downloadUrl)link.href=downloadUrl;
+ link.hidden=!r||!downloadUrl
+ }catch(e){link.hidden=true;document.querySelector('#info').textContent=e.message}
 }
 form.onsubmit=async e=>{
  e.preventDefault();

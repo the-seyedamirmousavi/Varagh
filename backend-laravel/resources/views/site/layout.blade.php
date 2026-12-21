@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 @php
-    $downloadUrl ??= (string) config('varagh.site.download_url');
+    $downloadUrl ??= route('site.download.apk');
     $canonical = request()->routeIs('site.books')
         ? route('site.books', array_filter(['category'=>$category['slug'] ?? null, 'page'=>$page ?? 0]))
         : url()->current();
