@@ -6,11 +6,14 @@ use App\Models\AudioChapter;
 use App\Models\AudioTrack;
 use App\Models\Book;
 use App\Models\BookAsset;
+use App\Models\BookEdition;
+use App\Models\BookPoster;
 use App\Services\AuditService;
 use App\Services\Media\ContentSniffer;
 use App\Services\Storage\StorageService;
 use App\Services\Storage\TooLargeException;
 use App\Support\ApiException;
+use App\Support\Languages;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -35,6 +38,50 @@ class AdminMediaService
 
     // ---------------------------------------------------------------- PDF and cover
 
+    public function publishReaderBook(string $userId, array $input, UploadedFile $file, ?UploadedFile $cover = null): array
+    {
+        $staged = $this->stage($file, min(25 * 1024 * 1024, (int) config('varagh.storage.max_pdf_bytes')), 'PDF');
+        $type = $this->sniffOrReject($staged, ['PDF'], 'a PDF document');
+
+        return $this->withBlob($staged, 'pdf', function (string $key) use ($userId, $input, $staged, $type, $cover) {
+            $publish = function (?string $coverKey, ?array $coverStage = null, ?string $coverType = null) use ($userId, $input, $staged, $type, $key) {
+                return DB::transaction(function () use ($userId, $input, $staged, $type, $key, $coverKey, $coverStage, $coverType) {
+                    $book = new Book([
+                        'origin' => 'CATALOG', 'status' => 'PUBLISHED', 'access' => 'FREE',
+                        'title' => trim($input['title']), 'author' => $input['author'] ?? null,
+                        'description' => $input['description'] ?? null,
+                        'price_amount' => isset($input['priceToman']) ? 10 * (int) $input['priceToman'] : 0,
+                        'price_currency' => 'IRR',
+                        'user_publisher_id' => $userId, 'published_at' => now(), 'content_version' => 1,
+                        'has_pdf' => true, 'has_cover' => $coverKey !== null,
+                    ]);
+                    $book->refreshNormalizedKey();
+                    $book->save();
+                    if (isset($input['genre'])) {
+                        $book->categories()->attach(\App\Models\Category::where('slug', $input['genre'])->firstOrFail()->id);
+                    }
+                    $this->replaceAsset($book, 'PDF', $key, $staged, $type, 1);
+                    if ($coverKey !== null) {
+                        $this->replaceAsset($book, 'COVER', $coverKey, $coverStage, $coverType, 1);
+                    }
+                    if ($book->requiresPurchase()) {
+                        app(\App\Services\Commerce\EntitlementService::class)->grant($userId, $book->id, null, 'AUTHOR');
+                    }
+                    $this->audit->user($userId, 'READER_BOOK_PUBLISHED', 'Book', $book->id);
+
+                    return ['id' => $book->id];
+                });
+            };
+            if ($cover === null) {
+                return $publish(null);
+            }
+            $coverStage = $this->stage($cover, (int) config('varagh.storage.max_cover_bytes'), 'Cover');
+            $coverType = $this->sniffOrReject($coverStage, ContentSniffer::IMAGE, 'an image');
+
+            return $this->withBlob($coverStage, 'cover', fn (string $coverKey) => $publish($coverKey, $coverStage, $coverType));
+        });
+    }
+
     public function uploadPdf(string $adminId, string $bookId, ?UploadedFile $file): array
     {
         $book = $this->adminBooks->require($bookId);
@@ -44,17 +91,36 @@ class AdminMediaService
         return $this->withBlob($staged, 'pdf', function (string $key) use ($adminId, $book, $staged, $type, $bookId) {
             $old = [];
             DB::transaction(function () use ($adminId, $book, $staged, $type, $key, $bookId, &$old) {
+                $book = Book::query()->lockForUpdate()->findOrFail($bookId);
                 $version = $book->content_version + 1;
                 $old = $this->replaceAsset($book, 'PDF', $key, $staged, $type, $version);
                 $book->content_version = $version;
                 $book->has_pdf = true;
+                // A primary Persian original has no translation to review. Never exempt a
+                // secondary edition, or a work with an identified non-Persian source.
+                if ($book->language === 'fa' && in_array('fa', $book->sourceLanguageCodes(), true)
+                    && (!$book->gutenberg_id || !empty($book->source_languages))
+                    && $book->categories()->whereIn('categories.slug', [
+                        'persian-poetry', 'poetry', 'persian-novels', 'classic-novels', 'novels', 'novel',
+                    ])->exists()) {
+                    $signer = app(\App\Http\Controllers\StudioStageResultController::class);
+                    $lease = (string) \Illuminate\Support\Str::uuid();
+                    foreach (['TRANSLATE' => 5, 'QUALITY_CONTROL' => 1] as $stage => $revision) {
+                        $signer->record($book, [
+                            'lease' => $lease, 'edition' => (int) $book->edition_number, 'stage' => $stage,
+                            'version' => $revision, 'model' => 'skipped-original-fa',
+                            'algorithm' => \App\Http\Controllers\Panel\StudioCommandController::standardAlgorithm($stage, $revision),
+                            'files' => ['book.pdf' => $staged['sha256']],
+                        ], 'admin:'.$adminId, 'fa', false);
+                    }
+                }
                 $this->adminBooks->touch($book);
                 $this->audit->admin($adminId, 'BOOK_PDF_UPLOADED', 'Book', $bookId,
                     "version={$version} size={$staged['sizeBytes']} sha256={$staged['sha256']}");
             });
             array_map($this->storage->delete(...), $old);
 
-            return $this->adminBooks->view($book);
+            return $this->adminBooks->view($book->refresh());
         });
     }
 
@@ -83,25 +149,195 @@ class AdminMediaService
         return $this->adminBooks->view($book);
     }
 
-    public function uploadCover(string $adminId, string $bookId, ?UploadedFile $file): array
+    // ---------------------------------------------------------------- editions in other languages
+
+    /**
+     * Adds (or replaces) the edition of a book in [$language]: its own PDF and, optionally, the title in that
+     * language. The original language of the book is its main PDF, so it cannot be added here again.
+     */
+    public function uploadEdition(string $adminId, string $bookId, ?string $language, ?string $title, ?UploadedFile $file, array $metadata = []): array
     {
         $book = $this->adminBooks->require($bookId);
+        $code = Languages::normalize($language)
+            ?? throw ApiException::invalid('INVALID_LANGUAGE', 'language must be a language code such as "en" or "pt-BR"');
+        if ($code === $book->language) {
+            throw ApiException::conflict('EDITION_IS_ORIGINAL', 'This is the original language of the book; upload its PDF as the main file');
+        }
+        $title = $this->blankToNull($title);
+        if ($title !== null && mb_strlen($title) > 300) {
+            throw ApiException::invalid('INVALID_TITLE', 'title is at most 300 characters');
+        }
+        $staged = $this->stage($file, (int) config('varagh.storage.max_pdf_bytes'), 'PDF');
+        $type = $this->sniffOrReject($staged, ['PDF'], 'a PDF document');
+        $pages = PdfInfo::read($staged['file'])['pages'] ?? null;
+
+        return $this->withBlob($staged, 'pdf', function (string $key) use ($adminId, $book, $code, $title, $staged, $type, $pages, $metadata) {
+            $old = null;
+            DB::transaction(function () use ($adminId, $book, $code, $title, $staged, $type, $pages, $key, $metadata, &$old) {
+                $book = Book::query()->lockForUpdate()->findOrFail($book->id);
+                $titles = $book->localizedTitles();
+                if ($title !== null) {
+                    $titles[$code] = $title;
+                } else {
+                    unset($titles[$code]);
+                }
+                $book->titles = $titles;
+                $edition = BookEdition::where('book_id', $book->id)->where('language', $code)->lockForUpdate()->first();
+                $old = $edition?->storage_key;
+                $edition ??= new BookEdition(['book_id' => $book->id, 'language' => $code, 'version' => 0]);
+                $edition->fill([
+                    'title' => $title, 'storage_key' => $key, 'content_type' => ContentSniffer::MIME[$type],
+                    'size_bytes' => $staged['sizeBytes'], 'sha256' => $staged['sha256'], 'page_count' => $pages,
+                    'version' => $edition->version + 1,
+                ]);
+                foreach (['author', 'description'] as $field) {
+                    if (array_key_exists($field, $metadata)) {
+                        $edition->{$field} = $this->blankToNull($metadata[$field]);
+                    }
+                }
+                $edition->save();
+                $this->adminBooks->touch($book);
+                $this->audit->admin($adminId, 'BOOK_EDITION_UPLOADED', 'Book', $book->id,
+                    "language={$code} version={$edition->version} size={$staged['sizeBytes']} sha256={$staged['sha256']}");
+            });
+            if ($old !== null) {
+                $this->storage->delete($old);
+            }
+
+            return $this->adminBooks->view($book);
+        });
+    }
+
+    public function removeEdition(string $adminId, string $bookId, string $language): array
+    {
+        $book = $this->adminBooks->require($bookId);
+        $code = Languages::normalize($language) ?? throw ApiException::notFound('EDITION_NOT_FOUND', 'No edition in this language');
+        $edition = DB::transaction(function () use ($adminId, $book, $code) {
+            $book = Book::query()->lockForUpdate()->findOrFail($book->id);
+            $edition = BookEdition::where('book_id', $book->id)->where('language', $code)->lockForUpdate()->first()
+                ?? throw ApiException::notFound('EDITION_NOT_FOUND', 'No edition in this language');
+            $edition->delete();
+            $titles = $book->localizedTitles();
+            unset($titles[$code]);
+            $book->titles = $titles;
+            $this->adminBooks->touch($book);
+            $this->audit->admin($adminId, 'BOOK_EDITION_REMOVED', 'Book', $book->id, "language={$code}");
+
+            return $edition;
+        });
+        if ($edition->storage_key !== null) {
+            $this->storage->delete($edition->storage_key);
+        }
+        if ($edition->cover_storage_key !== null) {
+            $this->storage->delete($edition->cover_storage_key);
+        }
+
+        return $this->adminBooks->view($book);
+    }
+
+    // ---------------------------------------------------------------- banner posters, one per language
+
+    /** Adds or replaces the book's banner poster in [$language] (visitors see the one for their country, see Posters). */
+    public function uploadPoster(string $adminId, string $bookId, ?string $language, ?UploadedFile $file): array
+    {
+        $book = $this->adminBooks->require($bookId);
+        $code = Languages::normalize($language)
+            ?? throw ApiException::invalid('INVALID_LANGUAGE', 'language must be a language code such as "fa", "en" or "ru"');
+        $staged = $this->stage($file, (int) config('varagh.posters.max_bytes'), 'Poster');
+        $type = $this->sniffOrReject($staged, ContentSniffer::IMAGE, 'a JPEG, PNG or WebP image');
+
+        return $this->withBlob($staged, 'poster', function (string $key) use ($adminId, $book, $code, $staged, $type) {
+            $old = null;
+            DB::transaction(function () use ($adminId, $book, $code, $staged, $type, $key, &$old) {
+                $poster = BookPoster::where('book_id', $book->id)->where('language', $code)->lockForUpdate()->first();
+                $old = $poster?->storage_key;
+                $poster ??= new BookPoster(['book_id' => $book->id, 'language' => $code, 'version' => 0]);
+                $poster->fill([
+                    'storage_key' => $key, 'content_type' => ContentSniffer::MIME[$type], 'size_bytes' => $staged['sizeBytes'],
+                    'sha256' => $staged['sha256'], 'version' => $poster->version + 1,
+                ])->save();
+                $this->adminBooks->touch($book);
+                $this->audit->admin($adminId, 'BOOK_POSTER_UPLOADED', 'Book', $book->id, "language={$code} version={$poster->version}");
+            });
+            if ($old !== null) {
+                $this->storage->delete($old);
+            }
+
+            return $this->adminBooks->view($book);
+        });
+    }
+
+    public function removePoster(string $adminId, string $bookId, string $language): array
+    {
+        $book = $this->adminBooks->require($bookId);
+        $poster = BookPoster::where('book_id', $book->id)->where('language', (string) Languages::normalize($language))->first()
+            ?? throw ApiException::notFound('POSTER_NOT_FOUND', 'No poster in this language');
+        DB::transaction(function () use ($adminId, $book, $poster) {
+            $poster->delete();
+            $this->adminBooks->touch($book);
+            $this->audit->admin($adminId, 'BOOK_POSTER_REMOVED', 'Book', $book->id, "language={$poster->language}");
+        });
+        $this->storage->delete($poster->storage_key);
+
+        return $this->adminBooks->view($book);
+    }
+
+    public function uploadCover(string $adminId, string $bookId, ?UploadedFile $file, ?string $language = null): array
+    {
+        $book = $this->adminBooks->require($bookId);
+        $code = $language === null ? $book->language : Languages::normalize($language);
+        if ($code === null) {
+            throw ApiException::invalid('INVALID_LANGUAGE', 'Invalid cover language');
+        }
+        if ($code !== $book->language) {
+            return $this->uploadEditionCover($adminId, $book, $code, $file);
+        }
         $staged = $this->stage($file, (int) config('varagh.storage.max_cover_bytes'), 'Cover');
         $type = $this->sniffOrReject($staged, ContentSniffer::IMAGE, 'a JPEG, PNG or WebP image');
 
         return $this->withBlob($staged, 'cover', function (string $key) use ($adminId, $book, $staged, $type, $bookId) {
             $old = [];
             DB::transaction(function () use ($adminId, $book, $staged, $type, $key, $bookId, &$old) {
-                $version = $book->cover_version + 1;
+                $book = Book::query()->lockForUpdate()->findOrFail($bookId);
+                $version = $book->content_version + 1;
                 $old = $this->replaceAsset($book, 'COVER', $key, $staged, $type, $version);
-                $book->cover_version = $version;
+                $book->content_version = $version;
                 $book->has_cover = true;
                 $this->adminBooks->touch($book);
                 $this->audit->admin($adminId, 'BOOK_COVER_UPLOADED', 'Book', $bookId, "version={$version}");
             });
             array_map($this->storage->delete(...), $old);
 
-            return $this->adminBooks->view($book);
+            return $this->adminBooks->view($book->refresh());
+        });
+    }
+
+    private function uploadEditionCover(string $adminId, Book $book, string $language, ?UploadedFile $file): array
+    {
+        $staged = $this->stage($file, (int) config('varagh.storage.max_cover_bytes'), 'Cover');
+        $type = $this->sniffOrReject($staged, ContentSniffer::IMAGE, 'a JPEG, PNG or WebP image');
+
+        return $this->withBlob($staged, 'cover', function (string $key) use ($adminId, $book, $language, $staged, $type) {
+            $old = DB::transaction(function () use ($adminId, $book, $language, $key, $staged, $type) {
+                $locked = Book::query()->lockForUpdate()->findOrFail($book->id);
+                $edition = BookEdition::where('book_id', $locked->id)->where('language', $language)->lockForUpdate()->first()
+                    ?? new BookEdition(['book_id' => $locked->id, 'language' => $language]);
+                $old = $edition->cover_storage_key;
+                $edition->fill([
+                    'cover_storage_key' => $key,
+                    'cover_content_type' => ContentSniffer::MIME[$type],
+                    'cover_sha256' => $staged['sha256'],
+                ])->save();
+                $this->adminBooks->touch($locked);
+                $this->audit->admin($adminId, 'BOOK_EDITION_COVER_UPLOADED', 'Book', $locked->id, "language={$language}");
+
+                return $old;
+            });
+            if ($old !== null) {
+                $this->storage->delete($old);
+            }
+
+            return $this->adminBooks->view($book->refresh());
         });
     }
 
@@ -115,7 +351,12 @@ class AdminMediaService
         if ($book->has_cover && ! $replace) {
             return $this->adminBooks->view($book);
         }
-        $tmp = tempnam(sys_get_temp_dir(), 'cov');
+        // Our own storage, never the system temp directory: hosts with open_basedir make tempnam() fail there.
+        $dir = storage_path('app/tmp');
+        if (! is_dir($dir)) {
+            @mkdir($dir, 0775, true);
+        }
+        $tmp = $dir.'/cover-'.bin2hex(random_bytes(8)).'.png';
         try {
             file_put_contents($tmp, CoverGenerator::png($replace ? $bookId.microtime() : $bookId));
 
@@ -349,6 +590,13 @@ class AdminMediaService
         }
 
         return $type;
+    }
+
+    private function blankToNull(?string $s): ?string
+    {
+        $s = $s === null ? null : trim($s);
+
+        return $s === '' ? null : $s;
     }
 
     private function validateDuration(int $durationMs): void

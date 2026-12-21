@@ -6,6 +6,8 @@ use App\Models\AuthIdentity;
 use App\Models\User;
 use App\Services\AuditService;
 use App\Support\ApiException;
+use App\Support\Geo;
+use App\Support\Region;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -33,6 +35,12 @@ class OidcAuthService
 
     public function signIn(string $providerId, string $idToken, ?string $nonce, ?string $userAgent): array
     {
+        return $this->authService->issueFor($this->authenticate($providerId, $idToken, $nonce), $userAgent);
+    }
+
+    /** The account an ID token belongs to (made on first sign-in), with every check done; no session is issued. */
+    public function authenticate(string $providerId, string $idToken, ?string $nonce): User
+    {
         if (! config('varagh.auth.oidc_login_enabled')) {
             throw ApiException::notFound('LOGIN_METHOD_DISABLED', 'Sign-in with an identity provider is not available');
         }
@@ -49,7 +57,7 @@ class OidcAuthService
         }
         $email = $this->verifiedEmail($claims);
 
-        return DB::transaction(function () use ($provider, $subject, $email, $claims, $userAgent) {
+        return DB::transaction(function () use ($provider, $subject, $email, $claims) {
             $identity = AuthIdentity::where('provider', $provider['id'])->where('subject', $subject)->first();
             if ($identity !== null) {
                 $user = User::find($identity->user_id) ?? throw $this->rejected();
@@ -65,12 +73,35 @@ class OidcAuthService
                 ]);
             }
             if (! $user->enabled) {
-                throw $this->rejected();
+                $user->assertAccountEnabled();
             }
+            $this->rememberCountry($user, $claims);
             $this->audit->user($user->id, 'USER_LOGIN_OIDC', 'User', $user->id, 'provider='.$provider['id']);
 
-            return $this->authService->issueFor($user, $userAgent);
+            return $user;
         });
+    }
+
+    /**
+     * The account's country, for prices and language (see Region): what the provider says (Google's locale) wins and
+     * is refreshed at every sign-in; without it the phone's country, then the IP, the first time only.
+     */
+    private function rememberCountry(User $user, array $claims): void
+    {
+        $fromAccount = Region::fromClaims($claims);
+        if ($fromAccount !== null) {
+            $user->forceFill(['country' => $fromAccount, 'country_source' => 'ACCOUNT'])->save();
+
+            return;
+        }
+        if ($user->country !== null || ! app()->bound('request')) {
+            return;
+        }
+        $device = Region::deviceCountry(request());
+        $ip = $device === null ? Geo::country(request()) : null;
+        if (($country = $device ?? $ip) !== null) {
+            $user->forceFill(['country' => $country, 'country_source' => $device !== null ? 'DEVICE' : 'IP'])->save();
+        }
     }
 
     /** @return array{id: string, name: string, issuer: string, client_ids: list<string>}|null */

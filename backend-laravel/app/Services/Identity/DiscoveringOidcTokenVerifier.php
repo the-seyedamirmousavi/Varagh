@@ -27,7 +27,12 @@ class DiscoveringOidcTokenVerifier implements OidcTokenVerifier
         } catch (Throwable $e) {
             throw new InvalidOidcToken(class_basename($e));
         }
-        if (($claims['iss'] ?? null) !== $provider['issuer']) {
+        // Google signs some tokens with its issuer written without the scheme
+        $iss = $claims['iss'] ?? null;
+        if ($provider['issuer'] === 'https://accounts.google.com' && $iss === 'accounts.google.com') {
+            $iss = 'https://accounts.google.com';
+        }
+        if ($iss !== $provider['issuer']) {
             throw new InvalidOidcToken('issuer');
         }
 

@@ -14,6 +14,34 @@
 (static function (): void {
     $base = dirname(__DIR__);
 
+    // A line Laravel cannot read (e.g. "DB_HOST=127.0.0.1   (note)") makes it print to the console and exit: in a
+    // browser, an empty 500 on every page. Check first and name the line instead.
+    if (PHP_SAPI !== 'cli' && is_file($base.'/.env') && class_exists(\Dotenv\Parser\Parser::class)) {
+        $lines = file($base.'/.env', FILE_IGNORE_NEW_LINES) ?: [];
+        try {
+            (new \Dotenv\Parser\Parser())->parse(implode("\n", $lines));
+        } catch (\Dotenv\Exception\InvalidFileException $e) {
+            $bad = '';
+            foreach ($lines as $i => $line) {
+                try {
+                    (new \Dotenv\Parser\Parser())->parse($line);
+                } catch (\Dotenv\Exception\InvalidFileException) {
+                    $name = preg_match('/^\s*([A-Za-z0-9_]+)\s*=/', $line, $m) ? $m[1] : '';
+                    $bad = 'خط '.($i + 1).($name !== '' ? ' («'.$name.'»)' : '');
+                    break;
+                }
+            }
+            http_response_code(503);
+            header('Content-Type: text/html; charset=UTF-8');
+            echo '<!doctype html><html lang="fa" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>راه‌اندازی ورق</title></head>'
+                .'<body style="font:16px/1.9 Tahoma,sans-serif;max-width:620px;margin:12vh auto;padding:0 20px;color:#2b2b2b"><h1 style="font-size:22px">سرور هنوز آماده نیست</h1>'
+                .'<p>فایل <code>.env</code> قابل خواندن نیست'.($bad !== '' ? ': '.htmlspecialchars($bad) : '').'.</p>'
+                .'<p>هر خط باید فقط <code>نام=مقدار</code> باشد، بدون توضیح در ادامهٔ همان خط. اگر مقدار (مثلاً رمز) فاصله یا # دارد، آن را داخل "" بگذارید.</p>'
+                .'<p style="color:#8a8a8a;font-size:14px">پس از اصلاح، همین صفحه را دوباره باز کنید.</p></body></html>';
+            exit;
+        }
+    }
+
     // What .env already says (without loading the framework).
     $dot = [];
     if (is_file($base.'/.env')) {

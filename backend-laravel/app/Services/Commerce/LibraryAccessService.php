@@ -7,6 +7,7 @@ use App\Models\BookAsset;
 use App\Models\Entitlement;
 use App\Models\Order;
 use App\Services\Catalog\BookPresenter;
+use App\Services\Catalog\CatalogService;
 use App\Support\ApiException;
 use App\Support\Util;
 use Illuminate\Support\Str;
@@ -51,8 +52,15 @@ class LibraryAccessService
         if ($book === null) {
             throw ApiException::notFound('BOOK_NOT_FOUND', 'Book not found');
         }
-        $owned = Entitlement::where('user_id', $userId)->where('book_id', $bookId)->where('status', 'ACTIVE')->exists();
-        if (! $owned && ! $book->isPublishedInStore()) {
+        // "owned": the reader may open it now (bought before, given by an admin, free, or gold for a gold member)
+        $owned = ! $book->requiresGoldMembership()
+            && Entitlement::where('user_id', $userId)->where('book_id', $bookId)->where('status', 'ACTIVE')->exists();
+        $blocked = ! $owned && Entitlement::where('user_id', $userId)->where('book_id', $bookId)->where('status', 'BLOCKED')->exists();
+        $visible = $book->isPublishedInStore() || CatalogService::canPreviewBook($book, $userId);
+        $owned = $owned || (! $blocked && $visible
+            && ($userId === $book->user_publisher_id || (! $book->requiresPurchase()
+                && (! $book->isGold() || app(PremiumService::class)->isActive(\App\Support\CurrentInstall::id(), $userId)))));
+        if (! $owned && ! $visible) {
             throw ApiException::notFound('BOOK_NOT_FOUND', 'Book not found');
         }
         $pdf = BookAsset::where('book_id', $bookId)->where('kind', 'PDF')->where('active', true)->first();
@@ -62,18 +70,14 @@ class LibraryAccessService
         $audioAccess = $book->audiobookAvailable()
             ? ['available' => true, 'trackCount' => $book->audio_track_count, 'durationMs' => $book->audio_total_duration_ms]
             : ['available' => false];
-        $purchasable = $book->isPublishedInStore() && ($book->has_pdf || $book->audiobookAvailable());
-        $blocked = ! $owned && Entitlement::where('user_id', $userId)->where('book_id', $bookId)->where('status', 'BLOCKED')->exists();
-        $reason = $owned ? 'ALREADY_OWNED' : ($blocked ? 'ACCESS_BLOCKED' : ($purchasable ? null : 'NOT_PURCHASABLE'));
-        $pending = $owned ? null : Order::where('user_id', $userId)->where('book_id', $bookId)->where('status', 'PENDING')->value('id');
+        $reason = $owned ? null : ($blocked ? 'ACCESS_BLOCKED' : ($book->requiresPurchase() ? 'PURCHASE_REQUIRED' : ($book->isGold() ? 'GOLD_ONLY' : 'NOT_AVAILABLE')));
 
         return Util::compact([
             'bookId' => $bookId,
             'owned' => $owned,
-            'canPurchase' => ! $owned && ! $blocked && $purchasable,
+            'access' => $book->requiresPurchase() ? 'PAID' : ($book->isGold() ? 'GOLD' : 'FREE'),
+            'canPurchase' => $book->requiresPurchase() && $visible && ! $owned && ! $blocked,
             'reason' => $reason,
-            'price' => $this->presenter->price($book),
-            'pendingOrderId' => $pending,
             'pdf' => $pdfAccess,
             'audio' => $audioAccess,
         ]);

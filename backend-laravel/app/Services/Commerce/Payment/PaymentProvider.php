@@ -12,8 +12,17 @@ namespace App\Services\Commerce\Payment;
  */
 interface PaymentProvider
 {
+    /** Paying by an Iranian bank card (Shetab) through a web gateway. */
+    public const CARD = 'CARD';
+
+    /** Paying in a cryptocurrency through a crypto gateway (priced in USD). */
+    public const CRYPTO = 'CRYPTO';
+
     /** Stable id stored in payment_transactions.provider and used in callback URLs (lower-cased). */
     public function id(): string;
+
+    /** How the payer pays: CARD or CRYPTO. */
+    public function method(): string;
 
     /** False when the provider is switched off or lacks credentials. */
     public function isEnabled(): bool;

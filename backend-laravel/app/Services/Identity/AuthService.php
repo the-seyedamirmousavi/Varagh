@@ -60,10 +60,11 @@ class AuthService
         $this->requirePasswordLogin();
         $user = UserLookup::byEmail($email);
         $matches = $this->passwords->matches($password, $user?->password_hash);
-        if ($user === null || ! $matches || ! $user->enabled) {
+        if ($user === null || ! $matches) {
             throw ApiException::unauthorized('INVALID_CREDENTIALS', 'E-mail or password is incorrect');
         }
 
+        $user->assertAccountEnabled();
         return DB::transaction(function () use ($user, $userAgent) {
             $this->audit->user($user->id, 'USER_LOGIN', 'User', $user->id);
 
@@ -82,6 +83,9 @@ class AuthService
         $result = DB::transaction(function () use ($token, $userAgent) {
             $now = Carbon::now();
             $stored = RefreshToken::where('token_hash', hash('sha256', $token))->lockForUpdate()->first();
+            if ($stored && $stored->expires_at->isAfter($now)) {
+                User::find($stored->user_id)?->assertAccountEnabled();
+            }
             if ($stored === null || $stored->revoked_at !== null || ! $stored->expires_at->isAfter($now)) {
                 return 'invalid';
             }

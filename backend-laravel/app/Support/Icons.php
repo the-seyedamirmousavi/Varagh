@@ -19,6 +19,10 @@ final class Icons
         'eye' => '<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
         'percent' => '<path d="M19 5L5 19" stroke-linecap="round"/><circle cx="7" cy="7" r="2.5"/><circle cx="17" cy="17" r="2.5"/>',
         'code' => '<path d="M8 8l-4 4 4 4M16 8l4 4-4 4M13.5 5l-3 14" stroke-linecap="round" stroke-linejoin="round"/>',
+        'shield' => '<path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z" stroke-linejoin="round"/><path d="M8.5 12l2.5 2.5 4.5-5" stroke-linecap="round" stroke-linejoin="round"/>',
+        'star' => '<path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z" stroke-linejoin="round"/>',
+        'bell' => '<path d="M6 16V11a6 6 0 1112 0v5l1.5 2h-15L6 16zM10 21h4" stroke-linejoin="round" stroke-linecap="round"/>',
+        'crown' => '<path d="M4 18h16M4.5 15L3 7l5 4 4-6 4 6 5-4-1.5 8z" stroke-linejoin="round"/>',
     ];
 
     public static function svg(string $name): string

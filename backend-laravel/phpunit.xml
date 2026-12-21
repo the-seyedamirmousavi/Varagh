@@ -34,8 +34,17 @@
         <env name="VARAGH_JWT_SECRET" value="test-secret-test-secret-test-secret-0123456789"/>
         <env name="VARAGH_PAYMENT_PROVIDER" value="SANDBOX"/>
         <env name="VARAGH_PAYMENT_SANDBOX_ENABLED" value="true"/>
+        <env name="VARAGH_WELCOME_GIFT" value="false"/>
+        <env name="VARAGH_PREMIUM_PURCHASE" value="false"/>
+        <env name="VARAGH_CRYPTO_SANDBOX_ENABLED" value="false"/>
+        <env name="VARAGH_DEMO_LOGIN" value="false"/>
+        <env name="VARAGH_SHIELD" value="false"/>
+        <env name="VARAGH_CRYPTO_VISIBLE" value="true"/>
         <env name="VARAGH_PAYMENT_SANDBOX_SECRET" value="sandbox-webhook-secret-for-tests"/>
         <env name="VARAGH_SMS_PEPPER" value="test-pepper-test-pepper"/>
+        <env name="VARAGH_SMS_PROVIDER" value="LOG"/>
+        <env name="VARAGH_SMSIR_API_KEY" value=""/>
+        <env name="VARAGH_SMSIR_TEMPLATE_ID" value=""/>
         <env name="VARAGH_RATE_LIMIT" value="false"/>
         <env name="VARAGH_OIDC_PROVIDERS" value='[{"id":"testidp","name":"Test IdP","issuer":"https://idp.test","client_ids":["test-client"]}]'/>
         <env name="TELESCOPE_ENABLED" value="false"/>

@@ -13,7 +13,12 @@ class AuditService
 {
     public function record(string $actorType, ?string $actorId, string $action, string $entityType, ?string $entityId, ?string $details = null): void
     {
+        $request = app()->bound('request') ? app('request') : null;
+        $device = $entityType === 'Book' && $request?->is('v1/publish/books', 'v1/publish/books/*')
+            ? $request->attributes->get('developer_token_id') : null;
+
         AuditLog::create([
+            ...($device === null ? [] : ['studio_token_id' => $device]),
             'occurred_at' => Carbon::now(),
             'actor_type' => $actorType,
             'actor_id' => $actorId,

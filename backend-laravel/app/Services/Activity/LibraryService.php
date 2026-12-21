@@ -31,7 +31,22 @@ class LibraryService
         $rows = LibraryEntry::where('user_id', $userId)->orderByDesc('updated_at')->get();
         $books = Book::with('categories')->whereIn('id', $rows->pluck('book_id'))->get()->keyBy('id');
 
-        return $rows->map(fn (LibraryEntry $e) => $this->dto($e, $books[$e->book_id]))->all();
+        $requests = !\Illuminate\Support\Facades\Schema::hasTable('book_preparation_requests') ? collect()
+            : DB::table('book_preparation_requests as r')->join('library_entries as e', 'e.id', '=', 'r.entry_id')
+            ->leftJoin('studio_book_work as w', 'w.book_id', '=', 'e.book_id')->where('e.user_id', $userId)
+            ->get(['r.entry_id','r.language','r.target_edition','r.completed_at','w.preparation_language','w.preparation_stage','w.lease_until','w.target_edition as leased_edition'])
+            ->groupBy('entry_id');
+        return $rows->map(function (LibraryEntry $entry) use ($books, $requests) {
+            $book = $books[$entry->book_id];
+            $items = $requests->get($entry->id, collect())->map(function ($r) use ($book) {
+                $active = $r->preparation_language === $r->language && $r->leased_edition === $r->target_edition
+                    && $r->lease_until && now()->lt($r->lease_until);
+                return ['language' => $r->language, 'targetEdition' => (int) $r->target_edition,
+                    'originalLanguage' => $r->language === $book->language,
+                    'status' => $r->completed_at ? 'READY' : ($active ? ($r->preparation_stage ?? 'ASSIGNED') : 'REQUESTED')];
+            })->values();
+            return $this->dto($entry, $book) + ['preparations' => $items];
+        })->all();
     }
 
     /** Idempotent: a book already on the shelf returns the existing entry unchanged. */
@@ -101,7 +116,13 @@ class LibraryService
     {
         $entry = (Str::isUuid($entryId) ? LibraryEntry::where('id', $entryId)->where('user_id', $userId)->first() : null)
             ?? throw ApiException::notFound('LIBRARY_ENTRY_NOT_FOUND', 'Library entry not found');
-        $entry->delete();
+        DB::transaction(function () use ($entry) {
+            Book::whereKey($entry->book_id)->lockForUpdate()->firstOrFail();
+            if (DB::table('book_preparation_requests')->where('entry_id', $entry->id)->whereNull('completed_at')->exists()) {
+                throw ApiException::conflict('PREPARATION_IN_PROGRESS', 'The book is still being prepared');
+            }
+            $entry->delete();
+        }, 3);
     }
 
     /** Batch upload, idempotent on (user, book, startedAt). @param list<array{bookId: string, startedAt: int, endedAt: int, pagesRead: int}> $batch */
@@ -111,7 +132,8 @@ class LibraryService
             throw ApiException::invalid('TOO_MANY_SESSIONS', 'At most 500 sessions per request');
         }
         $now = Carbon::now();
-        DB::transaction(function () use ($batch, $userId, $now) {
+        $fresh = [];
+        DB::transaction(function () use ($batch, $userId, $now, &$fresh) {
             foreach ($batch as $s) {
                 $start = Carbon::createFromTimestampMsUTC($s['startedAt']);
                 $end = Carbon::createFromTimestampMsUTC($s['endedAt']);
@@ -121,26 +143,47 @@ class LibraryService
                 if (! Book::whereKey($s['bookId'])->exists()) {
                     throw ApiException::notFound('BOOK_NOT_FOUND', 'Book not found: '.$s['bookId']);
                 }
-                DB::table('reading_sessions')->insertOrIgnore([
+                $added = DB::table('reading_sessions')->insertOrIgnore([
                     'id' => (string) Str::uuid(), 'user_id' => $userId, 'book_id' => $s['bookId'],
                     'started_at' => $start->format('Y-m-d H:i:s.u'), 'ended_at' => $end->format('Y-m-d H:i:s.u'),
                     'pages_read' => $s['pagesRead'],
                 ]);
+                if ($added > 0) {
+                    $fresh[] = [
+                        'ref' => $s['bookId'].':'.$s['startedAt'], 'book' => $s['bookId'], 'end' => $end, 'gold' => Book::whereKey($s['bookId'])->value('access') === 'GOLD', 'recent' => $end->isAfter($now->copy()->subDays(2)),
+                        'ms' => max(0, $end->getTimestampMs() - $start->getTimestampMs()), 'minutes' => intdiv(max(0, $end->getTimestamp() - $start->getTimestamp()), 60),
+                    ];
+                }
             }
         });
+        if ($fresh !== []) {
+            DB::table('user_banner_preferences')->where('user_id', $userId)->delete();
+        }
+        $ledger = app(\App\Services\Accounting\ListeningLedger::class);
+        foreach ($fresh as $f) {
+            $ledger->record($userId, \App\Support\CurrentInstall::id(), 'READ', 'BOOK', $f['book'], null, $f['gold'], $f['ms'], $f['end']);
+        }
+    }
+
+    public static function readingMinutes(string $userId): int
+    {
+        $millis = 0;
+        $through = 0;
+        foreach (ReadingSession::where('user_id', $userId)->orderBy('started_at')->select('started_at', 'ended_at')->cursor() as $s) {
+            $end = $s->ended_at->getTimestampMs();
+            $millis += max(0, $end - max($through, $s->started_at->getTimestampMs()));
+            $through = max($through, $end);
+        }
+
+        return (int) round($millis / 60000);
     }
 
     public function stats(string $userId): array
     {
-        $seconds = 0.0;
-        foreach (ReadingSession::where('user_id', $userId)->get(['started_at', 'ended_at']) as $s) {
-            $seconds += max(0, $s->ended_at->getTimestamp() - $s->started_at->getTimestamp());
-        }
-
         return [
             'totalBooksFinished' => LibraryEntry::where('user_id', $userId)->where('status', 'FINISHED')->count(),
             'totalPagesRead' => (int) ReadingSession::where('user_id', $userId)->sum('pages_read'),
-            'totalMinutesRead' => (int) round($seconds / 60),
+            'totalMinutesRead' => self::readingMinutes($userId),
             'currentStreakDays' => $this->streak($userId),
         ];
     }

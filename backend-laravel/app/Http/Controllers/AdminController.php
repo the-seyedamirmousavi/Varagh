@@ -68,7 +68,7 @@ class AdminController extends Controller
         return response()->json($this->books->get($id));
     }
 
-    /** Update a book's metadata and price. */
+    /** Update a book's metadata and who may read it. */
     public function update(Request $request, string $id): JsonResponse
     {
         return response()->json($this->books->update(CurrentUser::requireId(), $id, $this->bookRequest($request)));
@@ -77,6 +77,19 @@ class AdminController extends Controller
     /** Publish: the book becomes visible and purchasable. */
     public function publish(string $id): JsonResponse
     {
+        $privatePreparation = \Illuminate\Support\Facades\Schema::hasTable('book_preparation_requests')
+            && \Illuminate\Support\Facades\DB::table('books')->where('id', $id)->where('status', 'DRAFT')
+                ->where(fn ($draft) => $draft->whereExists(fn ($lease) => $lease->selectRaw('1')->from('studio_book_work')
+                    ->whereColumn('studio_book_work.book_id', 'books.id')->whereNotNull('preparation_language'))
+                    ->orWhereExists(fn ($request) => $request->selectRaw('1')->from('book_preparation_requests as preparations')
+                        ->join('library_entries', 'library_entries.id', '=', 'preparations.entry_id')
+                        ->whereColumn('library_entries.book_id', 'books.id')))
+                ->exists();
+        if ($privatePreparation) {
+            // The preparation lease completes the request without making the draft public.
+            return response()->json($this->books->get($id));
+        }
+
         $this->media->ensureCover(CurrentUser::requireId(), $id);
 
         return response()->json($this->books->publish(CurrentUser::requireId(), $id));
@@ -117,8 +130,9 @@ class AdminController extends Controller
             'description' => ['nullable', 'string', 'max:20000'],
             'language' => ['nullable', 'string', 'regex:/^[a-z]{2,3}$/'],
             'pageCount' => ['nullable', 'integer', 'min:1'],
-            'priceAmount' => ['required', 'integer', 'min:0'],
-            'priceCurrency' => ['nullable', 'string', 'regex:/^[A-Z]{3}$/'],
+            'gutenbergId' => ['sometimes', 'nullable', 'integer', 'min:1',
+                Rule::unique('books', 'gutenberg_id')->ignore($request->route('id'))],
+            'access' => ['nullable', 'string', Rule::in(['FREE', 'GOLD', 'free', 'gold'])],
             'categories' => ['nullable', 'array', 'max:20'],
             'categories.*' => ['string', 'min:1', 'max:60'],
             'tags' => ['nullable', 'array', 'max:30'],
@@ -141,10 +155,42 @@ class AdminController extends Controller
         return response()->json($this->media->removePdf(CurrentUser::requireId(), $id));
     }
 
+    /** Add or replace the edition in another language. Multipart: language, file, title (optional). */
+    public function uploadEdition(Request $request, string $id): JsonResponse
+    {
+        $language = $request->input('language');
+        $title = $request->input('title');
+        $metadata = $request->validate(['author' => ['nullable', 'string', 'max:200'],
+            'description' => ['nullable', 'string', 'max:20000']]);
+
+        return response()->json($this->media->uploadEdition(CurrentUser::requireId(), $id,
+            is_string($language) ? $language : null, is_string($title) ? $title : null, $request->file('file'), $metadata));
+    }
+
+    /** Add or replace the banner poster in one language. Multipart: language, file. */
+    public function uploadPoster(Request $request, string $id): JsonResponse
+    {
+        $language = $request->input('language');
+
+        return response()->json($this->media->uploadPoster(CurrentUser::requireId(), $id, is_string($language) ? $language : null, $request->file('file')));
+    }
+
+    public function removePoster(string $id, string $language): JsonResponse
+    {
+        return response()->json($this->media->removePoster(CurrentUser::requireId(), $id, $language));
+    }
+
+    public function removeEdition(string $id, string $language): JsonResponse
+    {
+        return response()->json($this->media->removeEdition(CurrentUser::requireId(), $id, $language));
+    }
+
     /** Upload or replace the cover image (JPEG, PNG or WebP). */
     public function uploadCover(Request $request, string $id): JsonResponse
     {
-        return response()->json($this->media->uploadCover(CurrentUser::requireId(), $id, $request->file('file')));
+        $data = $request->validate(['language' => ['nullable', 'string', 'max:12']]);
+
+        return response()->json($this->media->uploadCover(CurrentUser::requireId(), $id, $request->file('file'), $data['language'] ?? null));
     }
 
     /** Cover preview for admins, including drafts. */
@@ -211,7 +257,7 @@ class AdminController extends Controller
 
     /**
      * Add many books at once from PDF files (multipart field "files[]"). Title, author and page count are read
-     * from each file; price, currency, categories and "publish" apply to all. Files already in the catalog are
+     * from each file; access, categories and "publish" apply to all. Files already in the catalog are
      * skipped. Answers per file: created, skipped or failed.
      */
     public function importBooks(Request $request, BookImporter $importer): JsonResponse
@@ -219,7 +265,7 @@ class AdminController extends Controller
         $data = $request->validate([
             'files' => ['required', 'array', 'min:1', 'max:50'],
             'files.*' => ['file'],
-            'price' => ['nullable', 'integer', 'min:0'],
+            'access' => ['nullable', 'string', Rule::in(['FREE', 'GOLD', 'free', 'gold'])],
             'currency' => ['nullable', 'string', 'regex:/^[A-Z]{3}$/'],
             'publish' => ['nullable', 'boolean'],
             'author' => ['nullable', 'string', 'max:200'],
@@ -229,7 +275,7 @@ class AdminController extends Controller
             'covers.*' => ['file'],
         ]);
         $options = [
-            'price' => (int) ($data['price'] ?? 0), 'currency' => $data['currency'] ?? null, 'publish' => (bool) ($data['publish'] ?? false),
+            'access' => strtoupper($data['access'] ?? 'FREE'), 'publish' => (bool) ($data['publish'] ?? false),
             'author' => $data['author'] ?? null, 'categories' => $data['categories'] ?? [],
         ];
         $results = [];
@@ -242,34 +288,30 @@ class AdminController extends Controller
         return response()->json(['results' => $results], 200);
     }
 
-    /** Import every PDF in a folder that exists on the server (admin only). Body: {path, price?, publish?, ...}. */
+    /** Import every PDF in a folder that exists on the server (admin only). Body: {path, access?, publish?, ...}. */
     public function importFolder(Request $request, BookImporter $importer): JsonResponse
     {
         $data = $request->validate([
             'path' => ['required', 'string', 'max:500'],
-            'price' => ['nullable', 'integer', 'min:0'], 'currency' => ['nullable', 'string', 'regex:/^[A-Z]{3}$/'],
+            'access' => ['nullable', 'string', Rule::in(['FREE', 'GOLD', 'free', 'gold'])], 'currency' => ['nullable', 'string', 'regex:/^[A-Z]{3}$/'],
             'publish' => ['nullable', 'boolean'], 'categories' => ['nullable', 'array'], 'categories.*' => ['string', 'max:60'],
         ]);
 
         return response()->json(['results' => $importer->importDirectory(CurrentUser::requireId(), $data['path'], [
-            'price' => (int) ($data['price'] ?? 0), 'currency' => $data['currency'] ?? null,
+            'access' => strtoupper($data['access'] ?? 'FREE'),
             'publish' => (bool) ($data['publish'] ?? false), 'categories' => $data['categories'] ?? [],
         ])]);
     }
 
-    /** Price several books: {bookIds[], mode: SET|FREE|PERCENT, amount?, percent?, currency?}. */
-    public function prices(Request $request): JsonResponse
+    /** Who may read several books: {bookIds[], access: FREE|GOLD}. */
+    public function access(Request $request): JsonResponse
     {
         $data = $request->validate([
             'bookIds' => ['required', 'array', 'min:1', 'max:500'], 'bookIds.*' => ['uuid'],
-            'mode' => ['required', Rule::in(['SET', 'FREE', 'PERCENT'])],
-            'amount' => ['nullable', 'integer', 'min:0'], 'percent' => ['nullable', 'numeric'],
-            'currency' => ['nullable', 'string', 'regex:/^[A-Z]{3}$/'],
+            'access' => ['required', Rule::in(['FREE', 'GOLD'])],
         ]);
 
-        return response()->json($this->books->setPrices(CurrentUser::requireId(), array_map('strtolower', $data['bookIds']),
-            $data['mode'], isset($data['amount']) ? (int) $data['amount'] : null,
-            isset($data['percent']) ? (float) $data['percent'] : null, $data['currency'] ?? null));
+        return response()->json($this->books->setAccess(CurrentUser::requireId(), array_map('strtolower', $data['bookIds']), $data['access']));
     }
 
     public function users(Request $request, AdminUserService $users): JsonResponse

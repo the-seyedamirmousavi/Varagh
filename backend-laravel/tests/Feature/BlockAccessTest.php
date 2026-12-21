@@ -19,13 +19,13 @@ class BlockAccessTest extends TestCase
         return $this->deleteJson("/v1/admin/users/$userId/entitlements/$bookId/block", [], $this->h($admin));
     }
 
-    public function test_blocking_a_purchased_book_closes_reading_buying_and_claiming_until_unblocked(): void
+    public function test_blocking_a_given_book_closes_reading_and_claiming_until_unblocked(): void
     {
         $admin = $this->registerAdmin();
         $reader = $this->register();
         $pdf = self::samplePdf(4000);
         $bookId = $this->publishedBook($admin, self::unique('Blk'), 1000, $pdf, 0)['id'];
-        $this->buyThroughSandbox($reader, $bookId);
+        $this->giveBook($reader, $bookId);
         $this->get("/v1/books/$bookId/content", $this->h($reader))->assertOk();
 
         $this->block($admin, $reader->userId, $bookId, 'abuse')->assertNoContent();
@@ -34,14 +34,13 @@ class BlockAccessTest extends TestCase
         $this->assertFalse($access['owned']);
         $this->assertFalse($access['canPurchase']);
         $this->assertSame('ACCESS_BLOCKED', $access['reason']);
-        $this->postJson('/v1/orders', ['bookId' => $bookId], $this->h($reader, ['Idempotency-Key' => 'k-'.uniqid()]))->assertForbidden()->assertJsonPath('code', 'ACCESS_BLOCKED');
 
         // the listing shows it as blocked, with the reason
         $rows = $this->getJson("/v1/admin/users/{$reader->userId}/entitlements", $this->h($admin))->assertOk()->json();
         $this->assertSame('BLOCKED', $rows[0]['status']);
         $this->assertSame('abuse', $rows[0]['reason']);
 
-        // an automatic grant (a payment finishing late) and an admin grant both leave the block alone
+        // an automatic grant and an admin grant both leave the block alone
         $this->postJson('/v1/admin/entitlements', ['email' => $reader->email, 'bookId' => $bookId], $this->h($admin))->assertStatus(409)->assertJsonPath('code', 'ACCESS_BLOCKED');
         app(\App\Services\Commerce\EntitlementService::class)->grant($reader->userId, $bookId, null, 'PURCHASE');
         $this->get("/v1/books/$bookId/content", $this->h($reader))->assertForbidden();
@@ -70,42 +69,41 @@ class BlockAccessTest extends TestCase
         $this->assertSame(0, DB::table('entitlements')->where('user_id', $reader->userId)->where('book_id', $bookId)->count(), 'a block on a never-owned book leaves no row');
     }
 
-    public function test_unblocking_a_refunded_purchase_keeps_it_revoked_and_blocking_is_idempotent(): void
+    public function test_unblocking_a_revoked_gift_keeps_it_revoked_and_blocking_is_idempotent(): void
     {
         $admin = $this->registerAdmin();
         $reader = $this->register();
-        $bookId = $this->publishedBook($admin, self::unique('Ref'), 1000, self::samplePdf(3000), 0)['id'];
-        $orderId = $this->buyThroughSandbox($reader, $bookId);
-        $this->postJson("/v1/admin/orders/$orderId/refund", ['reason' => 'test'], $this->h($admin))->assertNoContent();
+        $bookId = $this->publishedBook($admin, self::unique('Ref'), 'GOLD', self::samplePdf(3000), 0)['id'];
+        $this->giveBook($reader, $bookId);
+        $this->deleteJson("/v1/admin/users/{$reader->userId}/entitlements/$bookId", ['reason' => 'test'], $this->h($admin))->assertSuccessful();
         $this->block($admin, $reader->userId, $bookId)->assertNoContent();
         $this->block($admin, $reader->userId, $bookId)->assertNoContent();
         $this->assertSame(1, DB::table('entitlements')->where('user_id', $reader->userId)->where('book_id', $bookId)->count());
         $this->unblock($admin, $reader->userId, $bookId)->assertNoContent();
         $this->assertSame('REVOKED', Entitlement::where('user_id', $reader->userId)->where('book_id', $bookId)->value('status'));
-        $this->get("/v1/books/$bookId/content", $this->h($reader))->assertForbidden()->assertJsonPath('code', 'NOT_ENTITLED');
+        $this->get("/v1/books/$bookId/content", $this->h($reader))->assertForbidden()->assertJsonPath('code', 'GOLD_ONLY');
     }
 
-    public function test_revoking_takes_the_book_away_but_the_reader_can_buy_it_again(): void
+    public function test_taking_a_gift_back_leaves_the_gold_way_in_open(): void
     {
         $admin = $this->registerAdmin();
         $reader = $this->register();
-        $title = self::unique('Rebuy');
-        $bookId = $this->publishedBook($admin, $title, 5000, self::samplePdf(3000), 0)['id'];
-        $this->buyThroughSandbox($reader, $bookId);
+        $bookId = $this->publishedBook($admin, self::unique('Gift'), 'GOLD', self::samplePdf(3000), 0)['id'];
+        $this->giveBook($reader, $bookId);
         $this->get("/v1/books/$bookId/content", $this->h($reader))->assertOk();
         $this->post('/admin/login', ['email' => $admin->email, 'password' => 'admin password 123']);
 
-        $this->get("/admin/users/{$reader->userId}")->assertOk()->assertSee('لغو تا دوباره بخرد');
-        $this->post("/admin/users/{$reader->userId}/revoke", ['bookId' => $bookId, 'reason' => 'pay again'])->assertSessionHas('ok');
+        $this->get("/admin/users/{$reader->userId}")->assertOk()->assertSee('پس گرفتن هدیه');
+        $this->post("/admin/users/{$reader->userId}/revoke", ['bookId' => $bookId, 'reason' => 'gift over'])->assertSessionHas('ok');
         $this->assertSame('REVOKED', Entitlement::where('user_id', $reader->userId)->where('book_id', $bookId)->value('status'));
-        $this->get("/v1/books/$bookId/content", $this->h($reader))->assertForbidden()->assertJsonPath('code', 'NOT_ENTITLED');
+        $this->get("/v1/books/$bookId/content", $this->h($reader))->assertForbidden()->assertJsonPath('code', 'GOLD_ONLY');
         $access = $this->getJson("/v1/books/$bookId/access", $this->h($reader))->json();
-        $this->assertTrue($access['canPurchase'], 'unlike a block, a revoke lets the reader buy the book again');
+        $this->assertSame([false, 'GOLD', 'GOLD_ONLY'], [$access['owned'], $access['access'], $access['reason']]);
 
-        $this->buyThroughSandbox($reader, $bookId); // pays again
+        // unlike a block, a gold membership opens it again
+        app(\App\Services\Commerce\PremiumService::class)->grant($admin->userId, null, $reader->userId, 30, null);
         $this->get("/v1/books/$bookId/content", $this->h($reader))->assertOk();
-        $this->assertSame('ACTIVE', Entitlement::where('user_id', $reader->userId)->where('book_id', $bookId)->value('status'));
-        $this->assertSame(2, DB::table('orders')->where('user_id', $reader->userId)->where('book_id', $bookId)->where('status', 'PAID')->count());
+        $this->assertTrue($this->getJson("/v1/books/$bookId/access", $this->h($reader))->json('owned'));
     }
 
     public function test_only_admins_can_block_and_unknown_things_are_reported(): void
@@ -128,10 +126,10 @@ class BlockAccessTest extends TestCase
         $reader = $this->register();
         $title = self::unique('PanelBlk');
         $bookId = $this->publishedBook($admin, $title, 1000, self::samplePdf(3000), 0)['id'];
-        $this->buyThroughSandbox($reader, $bookId);
+        $this->giveBook($reader, $bookId);
         $this->post('/admin/login', ['email' => $admin->email, 'password' => 'admin password 123']);
 
-        $this->get('/admin/users')->assertOk()->assertSee('کتاب‌ها و دسترسی');
+        $this->get('/admin/users')->assertOk()->assertSee('باز کردن');
         $this->get("/admin/users/{$reader->userId}")->assertOk()->assertSee($title)->assertSee('بستن دسترسی')->assertSee('دسترسی دارد');
         $this->get("/admin/books/$bookId/edit")->assertOk()->assertSee('کاربران این کتاب')->assertSee($reader->email);
 

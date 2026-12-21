@@ -19,6 +19,22 @@ class PanelTest extends TestCase
         return $admin;
     }
 
+    public function test_admin_creates_a_visibly_labeled_ai_profile(): void
+    {
+        $this->panelAdmin();
+        $this->post('/admin/users/ai', ['username' => 'reading_ai', 'name' => 'Reading companion'])->assertRedirect();
+        $this->assertDatabaseHas('users', ['username' => 'reading_ai', 'is_ai' => true]);
+        $this->getJson('/v1/users/reading_ai')->assertOk()->assertJsonPath('displayName', 'Reading companion · AI');
+    }
+
+    public function test_dashboard_renders_interactions_and_the_existing_overview(): void
+    {
+        $this->panelAdmin();
+        $this->get('/admin?days=7')->assertOk()
+            ->assertSee('تعامل کاربران')->assertSee('جزئیات روزانه بر اساس نوع تعامل')
+            ->assertSee('نیاز به توجه');
+    }
+
     public function test_pages_need_an_admin_session(): void
     {
         foreach (['/admin', '/admin/books', '/admin/import', '/admin/categories', '/admin/orders', '/admin/users', '/admin/analytics'] as $url) {
@@ -77,7 +93,7 @@ class PanelTest extends TestCase
         $book = $this->publishedBook($admin, self::unique('Render'), 50000, self::samplePdf(2048), 1);
         $this->post("/admin/books/{$book['id']}/cover", ['file' => self::file('c.png', self::samplePng())])->assertSessionHas('ok');
         $buyer = $this->register();
-        $this->buyThroughSandbox($buyer, $book['id']);
+        $this->giveBook($buyer, $book['id']);
 
         foreach (['/admin', '/admin/books', '/admin/books?q=Render&status=PUBLISHED', '/admin/books/create', "/admin/books/{$book['id']}/edit", '/admin/import',
             '/admin/categories', '/admin/orders', '/admin/orders?status=PAID', '/admin/users', '/admin/users?q=example', '/admin/analytics', '/admin/analytics?days=7'] as $url) {
@@ -88,6 +104,21 @@ class PanelTest extends TestCase
         $this->get('/admin/analytics/export')->assertOk();
     }
 
+    public function test_a_failed_edition_upload_never_fills_the_books_own_form(): void
+    {
+        $this->panelAdmin();
+        $this->post('/admin/books', ['title' => 'یادداشت‌ها', 'language' => 'fa', 'access' => 'FREE']);
+        $id = Book::where('title', 'یادداشت‌ها')->value('id');
+        // an edition sent without its file (an upload cut off halfway): refused, and its fields come back to the page
+        $this->post("/admin/books/$id/editions", ['language' => 'ru', 'title' => 'Записки'])->assertSessionHasErrors('file');
+        $page = $this->get(route('panel.books.edit', $id))->assertOk();
+        $page->assertSee('value="یادداشت‌ها"', false)->assertDontSee('value="Записки"', false);
+        $this->assertMatchesRegularExpression('/<option value="fa"\s+selected/', $page->getContent());
+        // the book's own failed save still keeps what was typed
+        $this->post("/admin/books/$id", ['_form' => 'book', 'title' => '', 'author' => 'تازه'])->assertSessionHasErrors('title');
+        $this->get(route('panel.books.edit', $id))->assertSee('value="تازه"', false);
+    }
+
     public function test_book_form_creates_edits_and_moves_through_its_lifecycle(): void
     {
         $admin = $this->panelAdmin();
@@ -96,12 +127,12 @@ class PanelTest extends TestCase
         $title = self::unique('Form');
         $response = $this->post('/admin/books', [
             'title' => $title, 'author' => 'نویسنده', 'description' => 'توضیح', 'language' => 'fa', 'pageCount' => 200,
-            'priceAmount' => '۱۲۰٬۰۰۰', 'priceCurrency' => 'IRR', 'categories' => ['novel'], 'tags' => 'تاریخی، کلاسیک, new', 'featured' => '1',
+            'access' => 'GOLD', 'categories' => ['novel'], 'tags' => 'تاریخی، کلاسیک, new', 'featured' => '1',
         ]);
         $id = Book::where('title', $title)->value('id');
         $response->assertRedirect(route('panel.books.edit', $id));
         $stored = $this->getJson("/v1/admin/books/$id", $this->h($admin))->json();
-        $this->assertSame(120000, $stored['priceAmount']);
+        $this->assertSame('GOLD', $stored['access']);
         $this->assertSame(['novel'], $stored['categories']);
         $this->assertEqualsCanonicalizing(['تاریخی', 'کلاسیک', 'new'], $stored['tags']);
         $this->assertSame('DRAFT', $stored['status']);
@@ -114,10 +145,10 @@ class PanelTest extends TestCase
         $this->assertSame('PUBLISHED', $this->getJson("/v1/admin/books/$id", $this->h($admin))->json('status'));
         $this->getJson('/v1/books?size=50')->assertOk()->assertJsonFragment(['id' => $id]);
 
-        $this->post("/admin/books/$id", ['title' => $title.' v2', 'priceAmount' => '0', 'priceCurrency' => 'IRR', 'categories' => []])->assertSessionHas('ok');
+        $this->post("/admin/books/$id", ['title' => $title.' v2', 'access' => 'FREE', 'categories' => []])->assertSessionHas('ok');
         $edited = $this->getJson("/v1/admin/books/$id", $this->h($admin))->json();
         $this->assertSame($title.' v2', $edited['title']);
-        $this->assertSame(0, $edited['priceAmount']);
+        $this->assertSame('FREE', $edited['access']);
 
         $this->post("/admin/books/$id/status/unpublish")->assertSessionHas('ok');
         $this->post("/admin/books/$id/status/archive")->assertSessionHas('ok');
@@ -174,34 +205,40 @@ class PanelTest extends TestCase
         $this->assertCount(1, $this->getJson("/v1/admin/books/$id", $this->h($admin))->json('tracks'));
     }
 
-    public function test_bulk_prices_through_the_panel(): void
+    public function test_bulk_access_and_gold_views_through_the_panel(): void
     {
         $admin = $this->panelAdmin();
-        $a = $this->adminCreateBook($admin, self::unique('P'), 100000)['id'];
-        $b = $this->adminCreateBook($admin, self::unique('P'), 50000)['id'];
+        $a = $this->publishedBook($admin, self::unique('P'), 'FREE', self::samplePdf(2000), 0)['id'];
+        $b = $this->publishedBook($admin, self::unique('P'), 'FREE', self::samplePdf(2100), 0)['id'];
 
-        $this->post('/admin/books/prices', ['ids' => [$a, $b], 'mode' => 'PERCENT', 'percent' => '-20'])->assertSessionHas('ok');
-        $this->assertSame([80000, 40000], [Book::find($a)->price_amount, Book::find($b)->price_amount]);
-        $this->post('/admin/books/prices', ['ids' => [$a, $b], 'mode' => 'SET', 'amount' => '۲۵٬۰۰۰'])->assertSessionHas('ok');
-        $this->assertSame([25000, 25000], [Book::find($a)->price_amount, Book::find($b)->price_amount]);
-        $this->post('/admin/books/prices', ['ids' => [$a], 'mode' => 'FREE'])->assertSessionHas('ok');
-        $this->assertSame([0, 25000], [Book::find($a)->price_amount, Book::find($b)->price_amount]);
-        $this->post('/admin/books/prices', ['ids' => [$a], 'mode' => 'SET'])->assertSessionHas('error'); // SET needs an amount
-        $this->post('/admin/books/prices', ['mode' => 'FREE'])->assertSessionHasErrors('ids');
+        $this->post('/admin/books/access', ['ids' => [$a, $b], 'access' => 'GOLD'])->assertSessionHas('ok');
+        $this->assertSame(['GOLD', 'GOLD'], [Book::find($a)->access, Book::find($b)->access]);
+        $this->post('/admin/books/access', ['ids' => [$a], 'access' => 'FREE'])->assertSessionHas('ok');
+        $this->assertSame(['FREE', 'GOLD'], [Book::find($a)->access, Book::find($b)->access]);
+        $this->post('/admin/books/access', ['ids' => [$a], 'access' => 'PAID'])->assertSessionHasErrors('access');
+        $this->post('/admin/books/access', ['access' => 'FREE'])->assertSessionHasErrors('ids');
+
+        // a gold member reading the gold book shows up as gold views in the list
+        $member = $this->register();
+        app(\App\Services\Commerce\PremiumService::class)->grant($admin->userId, null, $member->userId, 30, null);
+        $start = \Carbon\Carbon::now()->subMinutes(30)->getTimestampMs();
+        $this->postJson('/v1/sessions', [['bookId' => $b, 'startedAt' => $start, 'endedAt' => $start + 25 * 60_000, 'pagesRead' => 4]], $this->h($member))->assertNoContent();
+        $this->get('/admin/books')->assertOk()->assertSee('بازدید طلایی این ماه')->assertSee('👑 طلایی');
+        $this->assertSame(25 * 60_000, (int) DB::table('listening_minutes')->where('target_id', $b)->where('paid', true)->sum('ms'));
     }
 
     public function test_import_creates_drafts_and_skips_duplicates(): void
     {
         $admin = $this->panelAdmin();
         $pdf = self::samplePdf(4096);
-        $first = ['files' => [self::file('01_Deep_Work-by_Cal.pdf', $pdf)], 'price' => '90000', 'publish' => '1'];
+        $first = ['files' => [self::file('01_Deep_Work-by_Cal.pdf', $pdf)], 'access' => 'GOLD', 'publish' => '1'];
         $this->post('/admin/import', $first)->assertRedirect(route('panel.import'))->assertSessionHas('results', function (array $r) {
             return $r[0]['status'] === 'created';
         });
         $book = Book::where('title', 'Deep Work by Cal')->first();
         $this->assertNotNull($book);
         $this->assertSame('PUBLISHED', $book->status);
-        $this->assertSame(90000, $book->price_amount);
+        $this->assertSame('GOLD', $book->access);
 
         $this->post('/admin/import', ['files' => [self::file('copy.pdf', $pdf)]])->assertSessionHas('results', fn (array $r) => $r[0]['status'] === 'skipped');
         $this->post('/admin/import', ['files' => [self::file('bad.pdf', 'plain text')]])->assertSessionHas('results', fn (array $r) => $r[0]['status'] === 'failed');
@@ -219,7 +256,7 @@ class PanelTest extends TestCase
         file_put_contents("$dir/two.pdf", self::samplePdf(3100));
         file_put_contents("$dir/notes.txt", 'ignored');
         try {
-            $this->post('/admin/import', ['folder' => $dir, 'price' => '1000'])->assertSessionHas('results', fn (array $r) => count($r) === 2
+            $this->post('/admin/import', ['folder' => $dir, 'access' => 'GOLD'])->assertSessionHas('results', fn (array $r) => count($r) === 2
                 && $r[0]['status'] === 'created' && $r[1]['status'] === 'created');
             $this->assertTrue(Book::where('title', 'one')->first()->hasAsset ?? true);
             $this->assertSame(1, DB::table('book_assets')->where('kind', 'COVER')->count());
@@ -230,37 +267,43 @@ class PanelTest extends TestCase
         }
     }
 
-    public function test_orders_refunds_and_manual_access(): void
+    public function test_manual_access_and_old_orders(): void
     {
         $admin = $this->panelAdmin();
-        $book = $this->publishedBook($admin, self::unique('Orders'), 30000, self::samplePdf(2048), 0);
-        $buyer = $this->register();
-        $orderId = $this->buyThroughSandbox($buyer, $book['id']);
-        $this->assertSame('PAID', $this->orderStatus($buyer, $orderId));
-
-        $this->get('/admin/orders')->assertOk()->assertSee($book['title']);
-        $this->post("/admin/orders/$orderId/refund", ['reason' => 'test'])->assertSessionHas('ok');
-        $this->assertSame('REFUNDED', $this->orderStatus($buyer, $orderId));
+        $book = $this->publishedBook($admin, self::unique('Gift'), 'GOLD', self::samplePdf(2048), 0);
+        $this->get('/admin/orders')->assertOk()->assertSee('هدیهٔ کتاب')->assertSee('سفارش‌های قدیمی');
 
         $other = $this->register();
-        $this->post('/admin/entitlements', ['email' => $other->email, 'bookId' => $book['id']])->assertSessionHas('ok');
+        $this->post('/admin/entitlements', ['who' => $other->email, 'bookId' => $book['id']])->assertSessionHas('ok');
         $this->assertSame(1, $this->rows('entitlements', ['user_id' => $other->userId, 'book_id' => $book['id'], 'status' => 'ACTIVE']));
+        $this->get("/v1/books/{$book['id']}/content", $this->h($other))->assertOk(); // a gift opens a gold book without gold
+        $this->get('/admin/orders')->assertOk()->assertSee($book['title']);
         $this->post("/admin/entitlements/{$other->userId}/{$book['id']}/revoke")->assertSessionHas('ok');
         $this->assertSame(0, $this->rows('entitlements', ['user_id' => $other->userId, 'book_id' => $book['id'], 'status' => 'ACTIVE']));
-        $this->post('/admin/entitlements', ['email' => 'nobody@example.com', 'bookId' => $book['id']])->assertSessionHas('error');
+        $this->get("/v1/books/{$book['id']}/content", $this->h($other))->assertForbidden();
+        $this->post('/admin/entitlements', ['who' => 'nobody@example.com', 'bookId' => $book['id']])->assertSessionHas('error');
+        // by username too (with or without @)
+        $username = DB::table('users')->where('id', $other->userId)->value('username');
+        $this->post('/admin/entitlements', ['who' => '@'.$username, 'bookId' => $book['id']])->assertSessionHas('ok');
     }
 
     public function test_categories_users_and_self_protection(): void
     {
         $admin = $this->panelAdmin();
-        $this->post('/admin/categories', ['slug' => 'poetry', 'nameFa' => 'شعر', 'nameEn' => 'Poetry'])->assertSessionHas('ok');
-        $this->post('/admin/categories', ['slug' => 'Bad Slug', 'nameFa' => 'x', 'nameEn' => 'x'])->assertSessionHasErrors('slug');
+        // the code the app uses is made from the name; nobody types it
+        $this->post('/admin/categories', ['nameFa' => 'شعر', 'nameEn' => 'Poetry'])->assertSessionHas('ok');
+        $this->post('/admin/categories', ['nameFa' => 'شعر کودک', 'nameEn' => 'Poetry'])->assertSessionHas('ok');
+        $this->assertTrue(DB::table('categories')->where('slug', 'poetry-2')->exists()); // a taken code gets a number
+        $this->post('/admin/categories', ['nameEn' => 'x'])->assertSessionHasErrors('nameFa');
         $id = DB::table('categories')->where('slug', 'poetry')->value('id');
-        $this->post('/admin/categories', ['id' => $id, 'slug' => 'poetry', 'nameFa' => 'شعر نو', 'nameEn' => 'Poetry', 'sortOrder' => 5])->assertSessionHas('ok');
+        $this->post('/admin/categories', ['id' => $id, 'nameFa' => 'شعر نو', 'nameEn' => 'New poetry', 'sortOrder' => 5])->assertSessionHas('ok');
         $this->assertSame('شعر نو', DB::table('categories')->where('id', $id)->value('name_fa'));
+        $this->assertSame('poetry', DB::table('categories')->where('id', $id)->value('slug')); // renaming keeps the code
         $this->post("/admin/categories/$id/delete")->assertSessionHas('ok');
 
         $reader = $this->register();
+        User::whereKey($reader->userId)->update(['phone' => '+989120000111']);
+        $this->get("/admin/users/{$reader->userId}")->assertOk()->assertSee('+989120000111');
         $this->post("/admin/users/{$reader->userId}", ['enabled' => '0'])->assertSessionHas('ok');
         $this->postJson('/v1/auth/login', ['email' => $reader->email, 'password' => 'correct horse battery'])->assertUnauthorized();
         $this->post("/admin/users/{$reader->userId}", ['enabled' => '1'])->assertSessionHas('ok');
@@ -268,6 +311,18 @@ class PanelTest extends TestCase
         $this->assertTrue(User::find($reader->userId)->isAdmin());
         $this->post("/admin/users/{$admin->userId}", ['enabled' => '0'])->assertSessionHas('error'); // not yourself
         $this->post("/admin/users/{$admin->userId}", ['admin' => '0'])->assertSessionHas('error');
+    }
+
+    public function test_campaigns_can_start_together_and_compare_equal_windows(): void
+    {
+        $this->panelAdmin();
+        $this->travelTo(\Carbon\Carbon::parse('2026-11-21 12:00:00', 'UTC'));
+        foreach (['Telegram', 'Instagram'] as $title) {
+            $this->post('/admin/analytics/campaigns', ['title' => $title, 'start' => '2026-11-21T14:30'])->assertSessionHasNoErrors();
+        }
+        $this->assertDatabaseHas('campaign_events', ['title' => 'Telegram', 'started_at' => '2026-11-21 11:00:00']);
+        $this->get('/admin/analytics')->assertOk()->assertSee('Telegram')->assertSee('Instagram')
+            ->assertViewHas('campaigns', fn ($rows) => count($rows) === 2 && $rows[0]->hours == 1);
     }
 
     public function test_logout_ends_the_session(): void

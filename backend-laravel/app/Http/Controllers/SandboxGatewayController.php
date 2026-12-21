@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Services\Commerce\Payment\CryptoSandboxPaymentProvider;
 use App\Services\Commerce\Payment\SandboxPaymentProvider;
 use App\Support\ApiException;
 use Illuminate\Http\Request;
@@ -10,7 +11,7 @@ use Illuminate\Http\Response;
 /** The simulated payment page (development and tests only; the routes answer 404 unless the sandbox is enabled). */
 class SandboxGatewayController extends Controller
 {
-    public function __construct(private readonly SandboxPaymentProvider $sandbox)
+    public function __construct(private readonly SandboxPaymentProvider $sandbox, private readonly CryptoSandboxPaymentProvider $cryptoSandbox)
     {
     }
 
@@ -39,7 +40,7 @@ class SandboxGatewayController extends Controller
 
     private function requireEnabled(): void
     {
-        if (! $this->sandbox->isEnabled()) {
+        if (! $this->sandbox->isEnabled() && ! $this->cryptoSandbox->isEnabled()) {
             throw ApiException::notFound('NOT_FOUND', 'Not found');
         }
     }

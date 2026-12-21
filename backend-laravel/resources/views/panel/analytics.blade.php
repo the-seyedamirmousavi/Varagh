@@ -8,6 +8,15 @@
 @endsection
 @section('content')
 @include('panel._anav')
+<section class="card"><h3>رویدادهای تبلیغاتی</h3>
+<form class="row" method="post" action="{{ route('panel.analytics.campaigns.add') }}">@csrf
+<label>عنوان <input required maxlength="120" name="title" value="{{ old('title') }}" placeholder="شروع تبلیغ تلگرام"></label>
+<label>شروع به وقت تهران <input type="datetime-local" name="start" value="{{ old('start') }}"></label>
+<button class="btn">ثبت رویداد</button></form><p class="hint">زمان خالی یعنی همین لحظه. برای کمپین‌های هم‌زمان، هر کدام را جدا ثبت کنید.</p>
+@if($campaigns->isNotEmpty())
+<div class="tablewrap"><table><thead><tr><th>کمپین</th><th>شروع به وقت تهران</th><th>مدت هر بازه (ساعت)</th><th>نصب قبل</th><th>نصب بعد</th><th>تغییر نصب</th></tr></thead><tbody>
+@foreach($campaigns as $c)<tr><td>{{ $c->title }}</td><td dir="ltr">{{ \Carbon\Carbon::parse($c->started_at,'UTC')->tz('Asia/Tehran')->format('Y-m-d H:i') }}</td><td>{{ $c->hours }}</td><td>{{ $c->before }}</td><td>{{ $c->after }}</td><td dir="ltr">{{ sprintf('%+d', $c->after - $c->before) }}</td></tr>@endforeach
+</tbody></table></div><p class="hint">دو بازهٔ هم‌مدت قبل و بعد از شروع، هر کدام تا ۷ روز. آمار کل ورق است؛ سهم کانال‌های هم‌زمان از این مقایسه مشخص نمی‌شود. روزهای نمودار بر اساس UTC هستند.</p>@endif</section>
 <div class="grid g4" style="margin-bottom:18px">
 <div class="kpi"><span>نصب (کل)</span><b>{{ number_format($s['installsTotal']) }}</b><em>تازه در این بازه: {{ number_format($s['installsNew']) }}</em></div>
 <div class="kpi"><span>فعال ۱ / ۷ / ۳۰ روز</span><b>{{ $s['active1d'] }} / {{ $s['active7d'] }} / {{ $s['active30d'] }}</b><em>گوشی‌هایی که اپ را باز کرده‌اند</em></div>

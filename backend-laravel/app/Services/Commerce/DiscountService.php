@@ -24,10 +24,14 @@ use Throwable;
  *
  * The price a reader sees, the price of an order and the "free download" check all ask {@see best()}; when
  * several discounts fit, the largest one wins. Without accounts, "a person" is an installation of the app
- * (X-Install-Id); a signed-in reader counts as their account.
+ * (X-Install-Id); a signed-in reader counts as their account. A premium member gets 100% off everything (an unsaved
+ * "premium" discount, see {@see premiumDeal()}).
  */
 class DiscountService
 {
+    /** The id the app sees on the "discount" of a premium member. */
+    public const PREMIUM = 'premium';
+
     /** @var Collection<int, Discount>|null discounts running right now, loaded once per request */
     private ?Collection $running = null;
 
@@ -35,7 +39,7 @@ class DiscountService
 
     private array $peopleMemo = [];
 
-    public function __construct(private readonly AuditService $audit)
+    public function __construct(private readonly AuditService $audit, private readonly PremiumService $premium)
     {
     }
 
@@ -57,6 +61,9 @@ class DiscountService
         if ($price <= 0) {
             return null;
         }
+        if ($this->premium->isActive($installId, $userId)) {
+            return $this->premiumDeal($installId, $userId);
+        }
         $best = null;
         foreach ($this->running() as $d) {
             if (! $this->appliesTo($d, $book) || ! $this->eligible($d, $installId, $userId)) {
@@ -72,6 +79,15 @@ class DiscountService
         $final = $best->percent >= 100 ? 0 : max(0, (int) round($price * (100 - $best->percent) / 100));
 
         return ['discount' => $best, 'percent' => (int) $best->percent, 'final' => $final];
+    }
+
+    /** Membership as a discount: every book free while it runs ("ends" when the membership does). */
+    private function premiumDeal(?string $installId, ?string $userId): array
+    {
+        $d = new Discount(['name' => 'اشتراک طلایی', 'occasion' => null, 'percent' => 100, 'ends_at' => $this->premium->status($installId, $userId)['endsAt']]);
+        $d->id = self::PREMIUM;
+
+        return ['discount' => $d, 'percent' => 100, 'final' => 0];
     }
 
     /** The best discount for whoever sent this request. */
@@ -90,7 +106,7 @@ class DiscountService
     public function redeem(Discount $d, Book $book, ?string $installId, ?string $userId, ?string $orderId, int $before, int $after): void
     {
         $subject = self::subject($installId, $userId);
-        if ($subject === null) {
+        if ($subject === null || ! $d->exists) { // premium membership is not a stored discount
             return;
         }
         DB::table('discount_redemptions')->insertOrIgnore([

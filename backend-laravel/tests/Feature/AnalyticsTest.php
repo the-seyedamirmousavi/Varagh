@@ -20,7 +20,7 @@ class AnalyticsTest extends TestCase
     {
         return $this->postJson('/v1/analytics/events', [
             'installId' => $install, 'appVersion' => '1.1.0', 'platform' => 'android', 'osVersion' => '14',
-            'deviceModel' => 'Pixel', 'locale' => 'fa', 'events' => $events,
+            'deviceModel' => 'Pixel', 'locale' => 'fa-IR-u-ca-persian-nu-arabext', 'events' => $events,
         ], $this->h($session));
     }
 

@@ -16,16 +16,12 @@ class McpServer
     public const VERSIONS = ['2025-06-18', '2025-03-26', '2024-11-05'];
 
     private const INSTRUCTIONS = <<<'TXT'
-        Varagh (ورق) is a Persian e-book store. These tools manage its discounts and read its numbers.
-        To turn a request such as "به مناسبت شب یلدا کتاب‌های انگیزشی رایگان برای ۱۰۰ نفر اول" into a discount:
-        1) call store_overview (current Tehran time, categories, running discounts);
-        2) map the words to fields: "رایگان" = percent 100, "۵۰ درصد" = percent 50; a category = scope categories + its slug
-           (pick it from list_categories; ask the user if unsure); "۱۰۰ نفر اول" = maxRedemptions 100;
-           "۱۰۰ نصب اول" = audience first_installs + firstInstalls 100; "تا یک ماه بعد از نصب" = installWindowDays 30;
-           dates are Tehran time (Yalda night = 30 Azar = 21 December; use the year of the current date);
-        3) call preview_discount and show its Persian summary and book count to the user;
-        4) only after the user agrees, call create_discount.
-        Answer the user in Persian. This app version has no accounts, so only 100% discounts are usable by readers today.
+        Varagh (ورق) is a Persian e-book app. Books are not sold: each is free for everyone (FREE) or for gold members
+        only (GOLD). These tools read the store and its numbers, change who may read books, and show gold views.
+        To make books gold-only or free: find them with search_books (or a category from list_categories), show the
+        titles to the user, and only after they agree call set_book_access. "gold views" are the minutes gold members
+        spend on gold content (gold_views). When something fails on the server (an upload, a sign-in), request_log
+        shows the newest failed API requests with their reason and the host's PHP upload limits. Answer the user in Persian.
         TXT;
 
     public function __construct(private readonly VaraghTools $tools)
@@ -49,7 +45,7 @@ class McpServer
             'initialize' => $this->result($id, [
                 'protocolVersion' => in_array($params['protocolVersion'] ?? null, self::VERSIONS, true) ? $params['protocolVersion'] : self::VERSIONS[0],
                 'capabilities' => ['tools' => ['listChanged' => false]],
-                'serverInfo' => ['name' => 'varagh', 'title' => 'Varagh store (discounts)', 'version' => '1.1.0'],
+                'serverInfo' => ['name' => 'varagh', 'title' => 'Varagh store (free and gold books)', 'version' => '1.2.0'],
                 'instructions' => self::INSTRUCTIONS,
             ]),
             'ping' => $this->result($id, new \stdClass()),

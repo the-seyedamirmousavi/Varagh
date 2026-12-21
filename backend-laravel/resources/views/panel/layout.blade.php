@@ -6,8 +6,8 @@
 <title>@yield('title', 'پنل مدیریت') · ورق</title>
 <link rel="icon" type="image/svg+xml" href="/favicon.svg">
 <style>
-:root{--bg:#f3f3f1;--card:#fff;--ink:#1b1b1d;--mute:#6c6c72;--line:#e6e6e2;--soft:#f6f6f3;--brand:#1f1f22;--brand-ink:#fff;--accent:#2f6f5e;--accent-soft:#dff0ea;--ok:#1c7c4d;--bad:#b3261e;--warn:#a96100;--warn-soft:#fff1d6;--bad-soft:#f8dcd9;--ok-soft:#d8f1e3;--shadow:0 1px 2px rgba(0,0,0,.04),0 4px 14px rgba(0,0,0,.04)}
-@media(prefers-color-scheme:dark){:root{--bg:#121214;--card:#1b1b1e;--ink:#ececee;--mute:#9a9aa2;--line:#2c2c31;--soft:#222226;--brand:#0c0c0d;--brand-ink:#fff;--accent:#5fb89f;--accent-soft:#1d3a32;--ok:#6fd49c;--bad:#ff8a80;--warn:#f0b24a;--warn-soft:#3a2d12;--bad-soft:#40201d;--ok-soft:#173526;--shadow:none}}
+:root{--bg:#f3f3f1;--card:#fff;--ink:#1b1b1d;--mute:#6c6c72;--line:#e6e6e2;--soft:#f6f6f3;--brand:#1f1f22;--brand-ink:#fff;--accent:#2f6f5e;--accent-soft:#dff0ea;--ok:#1c7c4d;--bad:#b3261e;--warn:#a96100;--warn-soft:#fff1d6;--bad-soft:#f8dcd9;--ok-soft:#d8f1e3;--c1:#16805f;--c2:#c0650a;--shadow:0 1px 2px rgba(0,0,0,.04),0 4px 14px rgba(0,0,0,.04)}
+@media(prefers-color-scheme:dark){:root{--bg:#121214;--card:#1b1b1e;--ink:#ececee;--mute:#9a9aa2;--line:#2c2c31;--soft:#222226;--brand:#0c0c0d;--brand-ink:#fff;--accent:#5fb89f;--accent-soft:#1d3a32;--ok:#6fd49c;--bad:#ff8a80;--warn:#f0b24a;--warn-soft:#3a2d12;--bad-soft:#40201d;--ok-soft:#173526;--c1:#36a27c;--c2:#cf7f1c;--shadow:none}}
 *{box-sizing:border-box}
 html{scroll-behavior:smooth}
 body{margin:0;background:var(--bg);color:var(--ink);font:14.5px/1.75 "Vazirmatn",Tahoma,"Segoe UI",system-ui,sans-serif}
@@ -89,6 +89,69 @@ td.num,th.num{text-align:left;font-variant-numeric:tabular-nums;direction:ltr}
 .bars .col:hover .bar{filter:brightness(1.2)}
 .bars .val{font-size:10.5px;color:var(--mute);height:16px;font-variant-numeric:tabular-nums}
 .bars .lab{font-size:10.5px;color:var(--mute);height:18px;margin-top:4px;white-space:nowrap;direction:ltr}
+.chart-head{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 14px;margin:-2px 0 4px;font-size:13px}
+.chart-head b{font-size:21px;font-variant-numeric:tabular-nums}
+.trend{font-size:12.5px;padding:1px 10px;border-radius:99px;background:var(--soft);color:var(--mute);white-space:nowrap}
+.trend.up{background:var(--ok-soft);color:var(--ok)}
+.trend.down{background:var(--bad-soft);color:var(--bad)}
+.trend small{opacity:.85}
+.chart .plot{position:relative;height:150px;margin-top:16px}
+.chart .gl{position:absolute;left:0;right:0;height:0;border-top:1px dashed var(--line)}
+.chart:not(.flow) .gl:first-child,.chart .gl.zero{border-top:1px solid var(--mute)}
+.chart .gl span{position:absolute;right:0;top:-10px;width:36px;font-size:10.5px;line-height:20px;color:var(--mute);font-variant-numeric:tabular-nums;direction:ltr;text-align:right}
+.chart .cols{position:absolute;top:0;bottom:0;left:0;right:42px;display:flex;align-items:flex-end;gap:3px}
+.chart .col{flex:1;height:100%;min-width:0;display:flex;align-items:flex-end;justify-content:center;position:relative;outline:none;cursor:default}
+.chart .bar{position:relative;width:100%;max-width:30px;background:var(--c1);opacity:.7;border-radius:4px 4px 0 0;transition:opacity .12s}
+.chart .bar.now,.chart .col:hover .bar,.chart .col:focus-visible .bar{opacity:1}
+.chart .bar .v{position:absolute;bottom:100%;left:50%;transform:translateX(-50%);padding-bottom:2px;font-size:11px;font-weight:600;color:var(--ink);white-space:nowrap;direction:ltr;font-variant-numeric:tabular-nums}
+.chart .tip{display:none;position:absolute;top:-6px;left:50%;transform:translate(-50%,-100%);z-index:3;background:var(--ink);color:var(--card);font-size:12px;line-height:1.55;padding:5px 10px;border-radius:9px;white-space:nowrap;text-align:center;pointer-events:none;box-shadow:0 4px 14px rgba(0,0,0,.18)}
+.chart .tip span{opacity:.75;direction:ltr;display:inline-block}
+.chart .col:hover .tip,.chart .col:focus-visible .tip{display:block}
+.chart .col:hover .v,.chart .col:focus-visible .v{visibility:hidden}
+.chart .xl{display:flex;gap:3px;margin:5px 42px 0 0}
+.legend{display:flex;gap:6px 16px;flex-wrap:wrap;font-size:12.5px;margin:2px 0 0}
+.legend .sw{display:inline-block;width:10px;height:10px;border-radius:3px;margin-left:6px;vertical-align:-1px}
+.sw.c1,.chart .bar.c1{background:var(--c1)}
+.sw.c2,.chart .bar.c2{background:var(--c2)}
+.sw.soft{opacity:.4}
+.chart.flow .col{flex-direction:column;align-items:stretch;justify-content:flex-start}
+.chart.flow .half{display:flex;justify-content:center;width:100%}
+.chart.flow .half.up{align-items:flex-end}
+.chart.flow .half.down{align-items:flex-start}
+.chart.flow .bar{opacity:1}
+.chart.flow .bar.c2{border-radius:0 0 4px 4px}
+.chart.flow .bar.soft{opacity:.4}
+.chart.flow .bar.c2 .v{bottom:auto;top:100%;padding:2px 0 0}
+.mini{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:0 0 12px}
+.mini div{background:var(--soft);border:1px solid var(--line);border-radius:12px;padding:8px 12px}
+.mini span{display:block;font-size:12px;color:var(--mute)}
+.mini b{font-size:19px;font-variant-numeric:tabular-nums}
+.rank{display:grid;grid-template-columns:28px 34px 1fr auto;gap:10px;align-items:center;padding:7px 0;border-bottom:1px solid var(--line)}
+.rank:last-child{border-bottom:0}
+.rank .pos{font-weight:700;color:var(--mute);text-align:center;font-variant-numeric:tabular-nums}
+.rank img,.rank .ph{width:34px;height:34px;border-radius:50%;object-fit:cover;background:var(--soft);border:1px solid var(--line);display:grid;place-items:center;font-weight:700;color:var(--mute)}
+.rank .who{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rank .min{font-variant-numeric:tabular-nums;color:var(--mute);font-size:13px}
+@media(max-width:860px){.mini{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.deltas{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:10px}
+.delta{background:var(--soft);border:1px solid var(--line);border-radius:14px;padding:10px 13px}
+.delta span{display:block;font-size:12px;color:var(--mute)}
+.delta b{display:block;font-size:22px;line-height:1.4;font-variant-numeric:tabular-nums}
+.delta em{font-style:normal;font-size:12.5px;color:var(--mute)}
+.delta em.up{color:var(--ok)}
+.delta em.down{color:var(--bad)}
+.delta em small{display:block;color:var(--mute);font-size:11.5px}
+.funnel{display:grid;grid-template-columns:minmax(120px,170px) 1fr minmax(110px,auto);gap:10px;align-items:center;padding:6px 0}
+.funnel .track{height:22px;border-radius:7px;background:var(--soft);overflow:hidden}
+.funnel .fill{height:100%;border-radius:7px;background:var(--c1)}
+.funnel .n{font-variant-numeric:tabular-nums;direction:ltr;text-align:left;font-size:13px}
+.funnel .n span{color:var(--mute)}
+.funnel .n small{display:block;color:var(--mute);font-size:11.5px}
+table.churn td{overflow-wrap:anywhere}
+table.churn .chip{white-space:normal}
+table.cohort th,table.cohort td{padding:7px 6px;white-space:nowrap}
+table.cohort td.heat{background:color-mix(in srgb,var(--c1) calc(var(--p,0%) * .55),transparent)}
+.chart .xl span{flex:1;min-width:0;height:16px;font-size:10.5px;line-height:16px;color:var(--mute);direction:ltr;text-align:center;white-space:nowrap;overflow:visible}
 .hbar{display:grid;grid-template-columns:minmax(90px,150px) 1fr auto;gap:10px;align-items:center;padding:5px 0}
 .hbar .track{height:9px;border-radius:9px;background:var(--soft);overflow:hidden}
 .hbar .fill{height:100%;border-radius:9px;background:var(--accent)}
@@ -122,23 +185,45 @@ details.launch .body{padding:4px 16px 12px}
 <body>
 @php
 $nav = [
-  ['panel.dashboard', 'داشبورد', 'home', 'panel.dashboard'],
-  ['panel.books', 'کتاب‌ها', 'book', 'panel.books*'],
-  ['panel.import', 'افزودن خودکار', 'import', 'panel.import*'],
-  ['panel.categories', 'دسته‌ها', 'tag', 'panel.categories*'],
-  ['panel.orders', 'سفارش‌ها و دسترسی', 'cart', 'panel.orders*'],
-  ['panel.users', 'کاربران', 'users', 'panel.users*'],
-  ['panel.discounts', 'تخفیف‌ها', 'percent', 'panel.discounts*'],
-  ['panel.analytics', 'آمار و رفتار کاربران', 'chart', 'panel.analytics*'],
-  ['panel.developer', 'توسعه‌دهنده (MCP)', 'code', 'panel.developer*'],
+  ['', [['panel.dashboard', 'داشبورد', 'home', 'panel.dashboard']]],
+  ['محتوا', [
+    ['panel.books', 'کتاب‌ها', 'book', 'panel.books*'],
+    ['panel.import', 'افزودن چند کتاب', 'import', 'panel.import*'],
+    ['panel.categories', 'دسته‌ها', 'tag', 'panel.categories*'],
+    ['panel.voices', 'صداها و گزارش‌ها', 'eye', 'panel.voices*'],
+    ['panel.reviews', 'نظر کتاب‌ها', 'star', 'panel.reviews*'],
+  ]],
+  ['کاربران', [
+    ['panel.users', 'کاربران', 'users', 'panel.users*'],
+    ['panel.premium', 'اشتراک طلایی', 'crown', 'panel.premium*'],
+    ['panel.orders', 'هدیهٔ کتاب', 'cart', 'panel.orders*'],
+    ['panel.push', 'ارسال اعلان', 'bell', 'panel.push*'],
+    ['panel.feedback', 'نظرها و نظرسنجی', 'eye', 'panel.feedback*'],
+  ]],
+  ['گزارش و مالی', [
+    ['panel.analytics', 'آمار و رفتار کاربران', 'chart', 'panel.analytics*'],
+    ['panel.accounting', 'حسابداری و دعوت‌ها', 'money', 'panel.accounting*'],
+    ['panel.revenue', 'مدل درآمد', 'money', 'panel.revenue*'],
+    ['panel.roadmap', 'نقشهٔ اهداف', 'chart', 'panel.roadmap*'],
+  ]],
+  ['تنظیمات', [
+    ['panel.app-settings', 'ورود و پرداخت', 'shield', 'panel.app-settings*'],
+    ['panel.security', 'امنیت', 'shield', 'panel.security*'],
+    ['panel.logs', 'لاگ درخواست‌ها', 'code', 'panel.logs*'],
+    ['panel.studio.tasks', 'صف خودکار', 'code', 'panel.studio.tasks'],
+    ['panel.studio.computers', 'کامپیوترهای استودیو', 'code', 'panel.studio.computers'],
+    ['panel.developer', 'توسعه‌دهنده (MCP)', 'code', 'panel.developer*'],
+  ]],
 ];
 @endphp
 <div class="shell">
 <nav class="side">
 <div class="logo">@include('panel._logo', ['size' => 38]) مدیریت ورق</div>
-<small>منو</small>
-@foreach($nav as [$route, $label, $icon, $pattern])
+@foreach($nav as [$group, $items])
+@if($group !== '')<small>{{ $group }}</small>@endif
+@foreach($items as [$route, $label, $icon, $pattern])
 <a href="{{ route($route) }}" class="{{ request()->routeIs($pattern) ? 'on' : '' }}">{!! \App\Support\Icons::svg($icon) !!}{{ $label }}</a>
+@endforeach
 @endforeach
 <div class="me"><span>وارد شده با</span><b>{{ request()->attributes->get('panel_admin')?->email }}</b>
 <form method="post" action="{{ route('panel.logout') }}" style="margin-top:8px">@csrf<button class="btn ghost sm" type="submit">خروج</button></form></div>
@@ -146,6 +231,10 @@ $nav = [
 <div class="main">
 @hasSection('heading')<header class="top"><div><h2>@yield('heading')</h2><div class="sub">@yield('subheading')</div></div><div class="row">@yield('actions')</div></header>@endif
 <main>
+@if($phpUpgrade = \App\Support\PhpSecurity::upgradeTo())<div class="flash err" style="flex-direction:column;align-items:flex-start" data-php-warning>
+<b>⚠ نسخهٔ PHP این سرور ({{ PHP_VERSION }}) باگ امنیتی خطرناک دارد</b>
+<div>از پنل هاست (بخش انتخاب نسخهٔ PHP) آن را به <b class="ltr">{{ $phpUpgrade }}</b> یا جدیدتر ارتقا دهید. این باگ‌ها (PHP2Shell، CVE-2026-109618 و CVE-2026-109619) به هر کسی اجازهٔ اجرای کد روی سرور را می‌دهند و فقط با به‌روزرسانی خود PHP بسته می‌شوند.</div>
+</div>@endif
 @if(session('ok'))<div class="flash ok">✓ {{ session('ok') }}</div>@endif
 @if(session('error'))<div class="flash err">⚠ {{ session('error') }}</div>@endif
 @if($errors->any())<div class="flash err" style="flex-direction:column;align-items:flex-start">@foreach($errors->all() as $e)<div>⚠ {{ $e }}</div>@endforeach</div>@endif
@@ -153,5 +242,7 @@ $nav = [
 </main>
 </div>
 </div>
+@include('panel._chunked')
 </body>
 </html>
+

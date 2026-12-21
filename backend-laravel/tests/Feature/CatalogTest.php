@@ -7,23 +7,73 @@ use Tests\TestCase;
 /** Anonymous browsing, visibility of unpublished books, formats per book, paging, search, authors. */
 class CatalogTest extends TestCase
 {
+    public function test_edition_sort_is_applied_before_pagination_with_or_without_a_genre(): void
+    {
+        $admin = $this->registerAdmin();
+        $tag = self::unique('EditionOrder');
+        $older = $this->publishedBook($admin, "$tag Older edition", 'FREE', self::samplePdf(200), 0)['id'];
+        $newer = $this->publishedBook($admin, "$tag Latest edition", 'GOLD', self::samplePdf(200), 0)['id'];
+        $raw = $this->publishedBook($admin, "$tag Raw edition", 'FREE', self::samplePdf(200), 0)['id'];
+        \Illuminate\Support\Facades\DB::table('books')->where('id', $older)->update(['edition_number' => 1, 'sort_order' => 1]);
+        \Illuminate\Support\Facades\DB::table('books')->where('id', $newer)->update(['edition_number' => 4]);
+        \Illuminate\Support\Facades\DB::table('books')->where('id', $raw)->update(['edition_number' => 0, 'sort_order' => 0]);
+        $category = \App\Models\Category::create(['slug' => 'edition-order', 'name_fa' => 'آزمون', 'name_en' => 'Test']);
+        \App\Models\Book::findOrFail($older)->categories()->attach($category->id);
+        \App\Models\Book::findOrFail($newer)->categories()->attach($category->id);
+        \App\Models\Book::findOrFail($raw)->categories()->attach($category->id);
+
+        foreach (['', '&category=edition-order'] as $genre) {
+            $url = "/v1/books?q=$tag&sort=EDITION_DESC&size=1$genre";
+            $this->getJson($url)->assertOk()->assertJsonPath('items.0.id', $newer);
+            $this->getJson($url.'&page=1')->assertOk()->assertJsonPath('items.0.id', $older);
+            $this->getJson($url.'&page=2')->assertOk()->assertJsonPath('items.0.id', $raw);
+            $this->getJson("/v1/books?q=$tag$genre")->assertOk()
+                ->assertJsonPath('items.0.id', $newer)->assertJsonPath('items.2.id', $raw);
+        }
+    }
+
     private function titles(array $page): array
     {
         return array_column($page['items'], 'title');
+    }
+
+    public function test_imported_genre_ranks_books_using_the_readers_sessions(): void
+    {
+        $admin = $this->registerAdmin();
+        $reader = $this->register();
+        $romance = $this->publishedBook($admin, 'Romance sample', 'FREE', self::samplePdf(2048), 0);
+        $other = $this->publishedBook($admin, 'History sample', 'FREE', self::samplePdf(2048), 0);
+        \Illuminate\Support\Facades\DB::table('books')->where('id', $romance['id'])->update(['gutenberg_id' => 135]);
+        $token = app(\App\Services\Developer\DeveloperTokenService::class)->create($admin->userId, 'genre sync', null)['token'];
+        $this->postJson('/v1/publish/studio-gutenberg-categories', [
+            'shelves' => [['slug' => 'pg-romance', 'fa' => 'عاشقانه', 'en' => 'Romance']],
+            'books' => [['id' => 135, 'shelves' => [0]]],
+        ], ['Authorization' => 'Bearer '.$token])->assertOk()->assertJsonPath('newAssignments', 1);
+        $this->getJson('/v1/books?category=missing,pg-romance')->assertOk()->assertJsonPath('items.0.id', $romance['id']);
+        $this->getJson('/v1/books?q='.urlencode('عاشقانه'))->assertOk()->assertJsonFragment(['id' => $romance['id']]);
+        $this->getJson('/v1/books?category=pg-romance')->assertOk()->assertJsonPath('items.0.id', $romance['id']);
+
+        \Illuminate\Support\Facades\DB::table('reading_sessions')->insert([
+            'id' => (string) \Illuminate\Support\Str::uuid(), 'user_id' => $reader->userId, 'book_id' => $romance['id'],
+            'started_at' => now()->subMinutes(10), 'ended_at' => now(), 'pages_read' => 5,
+        ]);
+        $this->getJson('/v1/books', $this->h($reader))->assertOk()->assertJsonPath('items.0.id', $romance['id']);
+        $this->getJson('/v1/books?sort=TITLE', $this->h($reader))->assertOk()->assertJsonPath('items.0.id', $other['id']);
+        $this->assertDatabaseHas('user_banner_preferences', ['user_id' => $reader->userId]);
     }
 
     public function test_anonymous_users_browse_published_books_only(): void
     {
         $admin = $this->registerAdmin();
         $tag = self::unique('Zq');
-        $published = $this->publishedBook($admin, "$tag Published", 50000, self::samplePdf(2048), 0);
+        $published = $this->publishedBook($admin, "$tag Published", 'GOLD', self::samplePdf(2048), 0);
         $draft = $this->adminCreateBook($admin, "$tag Draft", 10000);
         $this->adminUploadPdf($admin, $draft['id'], self::samplePdf(2048)); // has content but is not published
 
         $page = $this->getJson('/v1/books?q='.$tag)->assertOk()->json();
         $this->assertSame(["$tag Published"], $this->titles($page));
         $this->assertSame(1, $page['totalItems']);
-        $this->assertSame(50000, $page['items'][0]['price']['amount']);
+        $this->assertSame('GOLD', $page['items'][0]['access']);
         $this->assertArrayNotHasKey('owned', $page['items'][0], 'anonymous callers get no ownership flag');
 
         $this->getJson('/v1/books/'.$published['id'])->assertOk()->assertJsonPath('title', "$tag Published");
@@ -41,7 +91,6 @@ class CatalogTest extends TestCase
         $this->getJson("/v1/books/$id")->assertNotFound();
         $this->getJson("/v1/books/$id/cover")->assertNotFound();
         $this->getJson("/v1/books/$id/access", $this->h($reader))->assertNotFound();
-        $this->postJson('/v1/orders', ['bookId' => $id], $this->h($reader))->assertNotFound();
         $this->getJson("/v1/books/$id/content", $this->h($reader))->assertNotFound();
         $this->assertSame([], $this->titles($this->getJson('/v1/books?q='.$tag)->json()));
         $this->assertSame([], $this->getJson('/v1/books/search?q='.$tag)->json());
@@ -98,9 +147,6 @@ class CatalogTest extends TestCase
         $second = $this->getJson("/v1/books?q=$tag&size=2&page=1&sort=TITLE")->json();
         $this->assertSame(["$tag book 3"], $this->titles($second));
 
-        $cheap = $this->getJson("/v1/books?q=$tag&sort=price_asc")->json();
-        $this->assertSame("$tag book 1", $this->titles($cheap)[0]);
-
         // size is capped, % and _ in the query are literals, bad enums are rejected cleanly.
         $this->assertSame(50, $this->getJson('/v1/books?size=100000')->json('size'));
         $this->assertSame([], $this->titles($this->getJson('/v1/books?q=%25')->json()));
@@ -126,7 +172,7 @@ class CatalogTest extends TestCase
         $tag = self::unique('Own');
         $id = $this->publishedBook($admin, $tag, 1000, self::samplePdf(512), 0)['id'];
         $this->assertFalse($this->getJson("/v1/books/$id", $this->h($reader))->json('owned'));
-        $this->buyThroughSandbox($reader, $id);
+        $this->giveBook($reader, $id);
         $this->assertTrue($this->getJson("/v1/books/$id", $this->h($reader))->json('owned'));
         $this->assertTrue($this->getJson("/v1/books?q=$tag", $this->h($reader))->json('items.0.owned'));
     }
@@ -138,14 +184,14 @@ class CatalogTest extends TestCase
         $author = "Writer $tag";
         for ($i = 1; $i <= 2; $i++) {
             $id = $this->adminCreateBook($admin, "$tag title $i", 1000)['id'];
-            $this->putJson("/v1/admin/books/$id", ['title' => "$tag title $i", 'author' => $author, 'priceAmount' => 1000], $this->h($admin))->assertOk();
+            $this->putJson("/v1/admin/books/$id", ['title' => "$tag title $i", 'author' => $author, 'access' => 'GOLD'], $this->h($admin))->assertOk();
             $this->adminUploadPdf($admin, $id, self::samplePdf(512));
             $this->adminPublish($admin, $id);
         }
         // An unpublished book's author must not leak into the list.
         $hidden = "Hidden $tag";
         $draft = $this->adminCreateBook($admin, "$tag draft", 1000)['id'];
-        $this->putJson("/v1/admin/books/$draft", ['title' => "$tag draft", 'author' => $hidden, 'priceAmount' => 1000], $this->h($admin))->assertOk();
+        $this->putJson("/v1/admin/books/$draft", ['title' => "$tag draft", 'author' => $hidden, 'access' => 'GOLD'], $this->h($admin))->assertOk();
 
         $authors = $this->getJson('/v1/books/authors')->assertOk()->json();
         $names = array_column($authors, 'name');

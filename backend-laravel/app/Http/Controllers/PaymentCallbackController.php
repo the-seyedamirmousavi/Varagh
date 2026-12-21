@@ -27,7 +27,7 @@ class PaymentCallbackController extends Controller
         $deepLink = config('varagh.payment.app_return_url').'?status='.$status
             .($result['orderId'] === null ? '' : '&order='.$result['orderId']);
 
-        return response($this->resultPage($result['status'], $deepLink), 200, [
+        return response(self::resultPage($result['status'], $deepLink), 200, [
             'Content-Type' => 'text/html; charset=UTF-8',
             'Cache-Control' => 'no-store',
             'Referrer-Policy' => 'no-referrer',
@@ -42,10 +42,12 @@ class PaymentCallbackController extends Controller
         return response()->noContent();
     }
 
-    private function resultPage(string $status, string $deepLink): string
+    /** The page the gateway returns the browser to: the outcome in Persian and English, then back to the app. */
+    public static function resultPage(string $status, string $deepLink): string
     {
         [$fa, $en] = match ($status) {
             'PAID' => ['پرداخت با موفقیت انجام شد', 'Payment successful'],
+            'PREMIUM' => ['اشتراک طلایی شما فعال شد ✨', 'Your premium membership is active'],
             'CANCELLED' => ['پرداخت لغو شد', 'Payment cancelled'],
             'PENDING' => ['پرداخت در حال بررسی است', 'Payment is being confirmed'],
             default => ['پرداخت ناموفق بود', 'Payment failed'],

@@ -28,6 +28,11 @@ class ZarinpalPaymentProvider implements PaymentProvider
         return self::ID;
     }
 
+    public function method(): string
+    {
+        return self::CARD;
+    }
+
     public function isEnabled(): bool
     {
         $c = $this->config();

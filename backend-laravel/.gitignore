@@ -24,3 +24,6 @@ Homestead.yaml
 Thumbs.db
 /database/*.sqlite
 /storage/app/varagh
+
+# The owner's production values for the server package (SMS token...)
+/deploy/env.secrets

@@ -11,13 +11,14 @@ class PurgeOldData extends Command
 {
     protected $signature = 'varagh:purge';
 
-    protected $description = 'Delete expired sessions, spent SMS codes and analytics older than the retention period';
+    protected $description = 'Delete expired sessions, spent SMS codes analytics and API log rows older than their retention periods';
 
     public function handle(AuthService $auth, PhoneAuthService $phone, AnalyticsService $analytics): int
     {
         $this->info('Sessions removed: '.$auth->purgeExpiredSessions());
         $this->info('SMS codes removed: '.$phone->purge());
         $analytics->purge();
+        $this->info('API log rows removed: '.\App\Services\Diagnostics\ApiLog::purge());
 
         return self::SUCCESS;
     }

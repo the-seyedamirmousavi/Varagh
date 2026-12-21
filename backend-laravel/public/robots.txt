@@ -1,2 +1,6 @@
 User-agent: *
-Disallow:
+Disallow: /admin
+Disallow: /v1/
+Allow: /v1/books/
+Disallow: /i/
+Sitemap: https://varagh.m-id.ir/sitemap.xml

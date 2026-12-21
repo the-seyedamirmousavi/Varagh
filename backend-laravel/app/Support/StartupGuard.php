@@ -2,6 +2,7 @@
 
 namespace App\Support;
 
+use App\Services\Sms\SmsGateway;
 use Illuminate\Support\Facades\Log;
 
 /** Refuses to boot in production with settings that would be unsafe there. */
@@ -20,11 +21,9 @@ final class StartupGuard
         }
         $auth = (array) config('varagh.auth');
         $sms = (array) ($auth['sms'] ?? []);
-        $gateway = (array) ($sms['kavenegar'] ?? []);
-        if (! empty($auth['phone_login_enabled']) && (strtoupper((string) ($sms['provider'] ?? '')) !== 'KAVENEGAR'
-            || strlen((string) ($sms['pepper'] ?? '')) < 16 || ($gateway['api_key'] ?? '') === '' || ($gateway['template'] ?? '') === '')) {
+        if (! empty($auth['phone_login_enabled']) && (! SmsGateway::ready($sms) || strlen((string) ($sms['pepper'] ?? '')) < 16)) {
             config(['varagh.auth.phone_login_enabled' => false]);
-            Log::warning('Phone sign-in was switched off: it needs VARAGH_SMS_PROVIDER=KAVENEGAR with VARAGH_KAVENEGAR_API_KEY, VARAGH_KAVENEGAR_TEMPLATE and a VARAGH_SMS_PEPPER of 16+ characters.');
+            Log::warning('Phone sign-in was switched off: it needs VARAGH_SMS_PROVIDER=SMSIR (or KAVENEGAR) with its key and template, and a VARAGH_SMS_PEPPER of 16+ characters.');
         }
         if (! empty($auth['oidc_login_enabled'])) {
             foreach ((array) ($auth['oidc_providers'] ?? []) as $p) {
@@ -43,8 +42,11 @@ final class StartupGuard
         if (! $production) {
             return;
         }
-        if ($v['payment']['sandbox']['enabled']) {
-            throw new SetupException('The sandbox payment provider must be disabled in production');
+        if ($v['payment']['sandbox']['enabled'] || ($v['payment']['crypto_sandbox']['enabled'] ?? false)) {
+            throw new SetupException('The sandbox payment providers must be disabled in production');
+        }
+        if ($v['auth']['demo_login'] ?? false) {
+            throw new SetupException('VARAGH_DEMO_LOGIN must be off in production');
         }
         if ($v['public_base_url'] !== '' && ! str_starts_with($v['public_base_url'], 'https://')) {
             throw new SetupException('VARAGH_PUBLIC_BASE_URL must be an https:// URL in production');
@@ -54,15 +56,15 @@ final class StartupGuard
         }
         $auth = $v['auth'];
         if ($auth['phone_login_enabled']) {
-            if (strtoupper($auth['sms']['provider']) !== 'KAVENEGAR') {
+            if (! SmsGateway::isReal($auth['sms'])) {
                 throw new SetupException('Phone sign-in is enabled but VARAGH_SMS_PROVIDER is not a real gateway '
-                    .'(the LOG provider prints codes in the server log); set KAVENEGAR or disable phone sign-in');
+                    .'(the LOG provider prints codes in the server log); set SMSIR or KAVENEGAR, or disable phone sign-in');
             }
             if (strlen($auth['sms']['pepper']) < 16) {
                 throw new SetupException('VARAGH_SMS_PEPPER must be a secret of at least 16 characters');
             }
-            if ($auth['sms']['kavenegar']['api_key'] === '' || $auth['sms']['kavenegar']['template'] === '') {
-                throw new SetupException('Kavenegar needs VARAGH_KAVENEGAR_API_KEY and VARAGH_KAVENEGAR_TEMPLATE');
+            if (($missing = SmsGateway::missing($auth['sms'])) !== null) {
+                throw new SetupException("The SMS gateway needs {$missing}");
             }
         }
         if ($auth['oidc_login_enabled']) {

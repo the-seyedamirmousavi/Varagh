@@ -1,9 +1,14 @@
+# PHP writes uploads (audio, covers, books) to this folder: the host's temp folder is broken, see README-DEPLOY.
+php_value upload_tmp_dir /home/h433394/tmp
+
 <IfModule mod_rewrite.c>
     <IfModule mod_negotiation.c>
         Options -MultiViews -Indexes
     </IfModule>
 
     RewriteEngine On
+
+    RewriteRule ^media/covers/.*\.(done|tmp)$ - [F,L]
 
     # Handle Authorization Header
     RewriteCond %{HTTP:Authorization} .
@@ -36,4 +41,16 @@
     php_value post_max_size 1200M
     php_value memory_limit 512M
     php_value max_execution_time 300
+</IfModule>
+
+<IfModule mod_headers.c>
+    <FilesMatch "\.(css|js|woff2?|ttf|svg|jpe?g|png|webp|avif)$">
+        Header set Cache-Control "public, max-age=3600, must-revalidate"
+    </FilesMatch>
+    <FilesMatch "(\.[a-f0-9]{12,64}\.(css|js|woff2|webp|avif)|^[a-f0-9]{64}-[0-9]+\.webp)$">
+        Header set Cache-Control "public, max-age=31536000, immutable"
+    </FilesMatch>
+</IfModule>
+<IfModule mod_deflate.c>
+    AddOutputFilterByType DEFLATE text/html text/css application/javascript application/xml image/svg+xml
 </IfModule>

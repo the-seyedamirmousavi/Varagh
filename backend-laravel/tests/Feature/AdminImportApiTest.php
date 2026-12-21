@@ -6,7 +6,7 @@ use App\Models\Book;
 use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
-/** The admin API for adding books automatically, pricing many at once and managing readers. */
+/** The admin API for adding books automatically, opening or closing many to non-members at once and managing readers. */
 class AdminImportApiTest extends TestCase
 {
     public function test_import_api_creates_books_and_skips_duplicates(): void
@@ -17,12 +17,12 @@ class AdminImportApiTest extends TestCase
 
         $r = $this->post('/v1/admin/books/import', [
             'files' => [self::file('Poor_Folk.pdf', $pdf), self::file('Other.pdf', self::samplePdf(5000))],
-            'price' => 70000, 'currency' => 'IRR', 'publish' => true, 'author' => 'Dostoevsky',
+            'access' => 'GOLD', 'publish' => true, 'author' => 'Dostoevsky',
         ], $headers)->assertOk()->json('results');
         $this->assertSame(['created', 'created'], array_column($r, 'status'));
         $book = Book::where('title', 'Poor Folk')->first();
         $this->assertSame('PUBLISHED', $book->status);
-        $this->assertSame(70000, $book->price_amount);
+        $this->assertSame('GOLD', $book->access);
         $this->assertSame('Dostoevsky', $book->author);
 
         $again = $this->post('/v1/admin/books/import', ['files' => [self::file('x.pdf', $pdf)]], $headers)->assertOk()->json('results');
@@ -41,7 +41,7 @@ class AdminImportApiTest extends TestCase
         mkdir($dir);
         file_put_contents("$dir/a.pdf", self::samplePdf(3000));
         try {
-            $r = $this->postJson('/v1/admin/books/import-folder', ['path' => $dir, 'price' => 5000], $this->h($admin))->assertOk()->json('results');
+            $r = $this->postJson('/v1/admin/books/import-folder', ['path' => $dir, 'access' => 'GOLD'], $this->h($admin))->assertOk()->json('results');
             $this->assertSame('created', $r[0]['status']);
             $this->postJson('/v1/admin/books/import-folder', ['path' => $dir.'-nope'], $this->h($admin))->assertStatus(422)->assertJsonPath('code', 'DIRECTORY_NOT_FOUND');
         } finally {
@@ -50,23 +50,24 @@ class AdminImportApiTest extends TestCase
         }
     }
 
-    public function test_bulk_prices_api(): void
+    public function test_bulk_access_api(): void
     {
         $admin = $this->registerAdmin();
-        $a = $this->adminCreateBook($admin, self::unique('B'), 100000)['id'];
-        $b = $this->adminCreateBook($admin, self::unique('B'), 20000)['id'];
+        $a = $this->adminCreateBook($admin, self::unique('A'))['id'];
+        $b = $this->adminCreateBook($admin, self::unique('B'), 'GOLD')['id'];
+        $this->assertSame(['FREE', 'GOLD'], [Book::find($a)->access, Book::find($b)->access]);
 
-        $this->postJson('/v1/admin/books/prices', ['bookIds' => [$a, $b], 'mode' => 'PERCENT', 'percent' => 10], $this->h($admin))->assertOk();
-        $this->assertSame([110000, 22000], [Book::find($a)->price_amount, Book::find($b)->price_amount]);
-        $this->postJson('/v1/admin/books/prices', ['bookIds' => [$a], 'mode' => 'SET', 'amount' => 999, 'currency' => 'IRT'], $this->h($admin))->assertOk();
-        $this->assertSame([999, 'IRT'], [Book::find($a)->price_amount, Book::find($a)->price_currency]);
-        $this->postJson('/v1/admin/books/prices', ['bookIds' => [$b], 'mode' => 'FREE'], $this->h($admin))->assertOk();
-        $this->assertSame(0, Book::find($b)->price_amount);
+        $changed = $this->postJson('/v1/admin/books/access', ['bookIds' => [$a, $b], 'access' => 'GOLD'], $this->h($admin))->assertOk()->json();
+        $this->assertCount(2, $changed);
+        $this->assertSame(['GOLD', 'GOLD'], [Book::find($a)->access, Book::find($b)->access]);
+        $this->postJson('/v1/admin/books/access', ['bookIds' => [$b], 'access' => 'FREE'], $this->h($admin))->assertOk();
+        $this->assertSame('FREE', Book::find($b)->access);
+        $this->assertSame(1, DB::table('audit_log')->where('action', 'BOOKS_ACCESS_SET')->where('details', 'like', 'access=FREE%')->count());
 
-        $this->postJson('/v1/admin/books/prices', ['bookIds' => [$a], 'mode' => 'PERCENT', 'percent' => -100], $this->h($admin))->assertStatus(422);
-        $this->postJson('/v1/admin/books/prices', ['bookIds' => [$a], 'mode' => 'SET'], $this->h($admin))->assertStatus(422);
-        $this->postJson('/v1/admin/books/prices', ['bookIds' => [], 'mode' => 'FREE'], $this->h($admin))->assertStatus(422);
-        $this->postJson('/v1/admin/books/prices', ['bookIds' => [$a], 'mode' => 'FREE'], $this->h($this->register()))->assertForbidden();
+        $this->postJson('/v1/admin/books/access', ['bookIds' => [$a], 'access' => 'PAID'], $this->h($admin))->assertStatus(422);
+        $this->postJson('/v1/admin/books/access', ['bookIds' => [], 'access' => 'FREE'], $this->h($admin))->assertStatus(422);
+        $this->postJson('/v1/admin/books/access', ['bookIds' => [$a], 'access' => 'FREE'], $this->h($this->register()))->assertForbidden();
+        $this->assertContains($this->postJson('/v1/admin/books/prices', ['bookIds' => [$a], 'mode' => 'FREE'], $this->h($admin))->status(), [404, 405]); // prices are gone
     }
 
     public function test_users_api(): void

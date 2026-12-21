@@ -6,6 +6,7 @@ use App\Models\Book;
 use App\Models\Entitlement;
 use App\Models\User;
 use App\Services\AuditService;
+use App\Services\Catalog\CatalogService;
 use App\Support\ApiException;
 use App\Support\CurrentInstall;
 use App\Support\Util;
@@ -27,7 +28,7 @@ use Illuminate\Support\Str;
  */
 class EntitlementService
 {
-    public function __construct(private readonly AuditService $audit, private readonly DiscountService $discounts)
+    public function __construct(private readonly AuditService $audit)
     {
     }
 
@@ -64,7 +65,7 @@ class EntitlementService
                 'status' => 'BLOCKED', 'granted_at' => Carbon::now(), 'revoked_at' => Carbon::now(), 'revoke_reason' => $reason,
             ]);
         } elseif ($e->status !== 'BLOCKED') {
-            $e->fill(['status' => 'BLOCKED', 'revoked_at' => Carbon::now(), 'revoke_reason' => $reason])->save();
+            $e->fill(['status' => 'BLOCKED', 'blocked_from' => $e->status, 'revoked_at' => Carbon::now(), 'revoke_reason' => $reason])->save();
         } else {
             return $e;
         }
@@ -74,8 +75,8 @@ class EntitlementService
     }
 
     /**
-     * Lifts a block. What the reader had before comes back: a purchase or gift is active again, a refunded purchase
-     * stays revoked, and a block placed on a book they never owned simply disappears.
+     * Lifts a block. What the reader had before comes back: a gift is active again, a gift taken back or a refunded
+     * purchase stays revoked, and a block placed on a book they never owned simply disappears.
      */
     public function unblock(string $adminId, string $userId, string $bookId): void
     {
@@ -83,7 +84,8 @@ class EntitlementService
         if ($e === null) {
             return;
         }
-        $refunded = $e->order_id !== null && DB::table('orders')->where('id', $e->order_id)->whereIn('status', ['REFUNDED', 'DISPUTED'])->exists();
+        $refunded = $e->blocked_from === 'REVOKED'
+            || ($e->order_id !== null && DB::table('orders')->where('id', $e->order_id)->whereIn('status', ['REFUNDED', 'DISPUTED'])->exists());
         if ($e->source === 'ADMIN_BLOCK') {
             $e->delete();
         } else {
@@ -91,6 +93,7 @@ class EntitlementService
                 'status' => $refunded ? 'REVOKED' : 'ACTIVE',
                 'revoked_at' => $refunded ? $e->revoked_at : null,
                 'revoke_reason' => $refunded ? $e->revoke_reason : null,
+                'blocked_from' => null,
             ])->save();
         }
         $this->audit->admin($adminId, 'ENTITLEMENT_UNBLOCKED', 'Entitlement', $e->id, "user={$userId} book={$bookId}");
@@ -119,56 +122,67 @@ class EntitlementService
 
     /**
      * The gate in front of every content and audio endpoint. Strangers get 404 for books they cannot see
-     * at all (drafts) and 403 NOT_ENTITLED for visible books they have not bought.
+     * at all (drafts); a gold book needs a gold member (403 GOLD_ONLY otherwise). Books bought before books
+     * stopped being sold stay with their readers.
      */
     public function requireAccess(string $userId, string $bookId): Book
     {
         $book = $this->find($bookId);
-        if ($this->hasAccess($userId, $bookId)) {
+        if (! $book->requiresGoldMembership() && $this->hasAccess($userId, $bookId)) {
+            return $book;
+        }
+        $visible = $book->isPublishedInStore() || CatalogService::canPreviewBook($book, $userId);
+        if (! $this->isBlocked($userId, $bookId) && $visible
+            && ($userId === $book->user_publisher_id || (! $book->requiresPurchase()
+                && (! $book->isGold() || app(PremiumService::class)->isActive(CurrentInstall::id(), $userId))))) {
             return $book;
         }
         if ($this->isBlocked($userId, $bookId)) {
             throw ApiException::forbidden('ACCESS_BLOCKED', 'Access to this book has been closed for your account');
         }
-        if (! $book->isPublishedInStore()) {
+        if (! $visible) {
             throw ApiException::notFound('BOOK_NOT_FOUND', 'Book not found');
         }
-        throw ApiException::forbidden('NOT_ENTITLED', 'Purchase this book to access it');
+        throw ApiException::forbidden($book->requiresPurchase() ? 'PURCHASE_REQUIRED' : 'GOLD_ONLY', 'Access to this book requires an entitlement');
     }
 
     /**
-     * Like requireAccess but for endpoints that may be called without signing in: a published book with
-     * price 0 is open to everybody while varagh.auth.login_required is off. Everything else still needs an
-     * account, and anonymous callers get 401 (not 403) so the app knows to sign in.
+     * Like requireAccess but for endpoints that may be called without signing in: a published free book is open
+     * to everybody while varagh.auth.login_required is off. A gold book needs a signed-in gold member: anonymous
+     * callers get 401 (not 403) so the app knows to sign in.
      */
     public function requireAccessOrFree(?string $userId, string $bookId): Book
     {
         $book = $this->find($bookId);
-        if ($userId !== null && $this->hasAccess($userId, $bookId)) {
+        if ($userId !== null && ! $book->requiresGoldMembership() && $this->hasAccess($userId, $bookId)) {
             return $book;
         }
         if ($userId !== null && $this->isBlocked($userId, $bookId)) {
             throw ApiException::forbidden('ACCESS_BLOCKED', 'Access to this book has been closed for your account');
         }
-        if (! $book->isPublishedInStore()) {
+        if (! $book->isPublishedInStore() && ! CatalogService::canPreviewBook($book, $userId)) {
             throw ApiException::notFound('BOOK_NOT_FOUND', 'Book not found');
         }
-        $open = $userId !== null || ! config('varagh.auth.login_required');
-        if ($book->price_amount === 0 && $open) {
-            return $book;
+        if ($book->requiresPurchase()) {
+            if ($userId !== null && $userId === $book->user_publisher_id) {
+                return $book;
+            }
+            if ($userId === null) {
+                throw ApiException::unauthorized('UNAUTHORIZED', 'Sign in to purchase this book');
+            }
+            throw ApiException::forbidden('PURCHASE_REQUIRED', 'Purchase this book to read it');
         }
-        // Free for this person thanks to a 100% discount (the first installs, an occasion...): counts as a use of it.
-        $installId = CurrentInstall::id();
-        $deal = $open ? $this->discounts->best($book, $installId, $userId) : null;
-        if ($deal !== null && $deal['final'] === 0) {
-            $this->discounts->redeem($deal['discount'], $book, $installId, $userId, null, (int) $book->price_amount, 0);
-
+        $open = $userId !== null || ! config('varagh.auth.login_required');
+        if (! $book->isGold() && $open) {
             return $book;
         }
         if ($userId === null) {
             throw ApiException::unauthorized('UNAUTHORIZED', 'Sign in to access this book');
         }
-        throw ApiException::forbidden('NOT_ENTITLED', 'Purchase this book to access it');
+        if (app(\App\Services\Commerce\PremiumService::class)->isActive(CurrentInstall::id(), $userId)) {
+            return $book;
+        }
+        throw ApiException::forbidden('GOLD_ONLY', 'This book is for gold members');
     }
 
     /** Idempotent: an existing ACTIVE entitlement is returned unchanged; a REVOKED one is re-activated. */

@@ -40,6 +40,14 @@ class AuthController extends Controller
         return response()->json($this->auth->login($data['email'], $data['password'], $request->userAgent()));
     }
 
+    /** The stand-in sign-in of a development server: {account: reader|gold|creator|creator2} (DemoDataService). */
+    public function demo(Request $request): JsonResponse
+    {
+        $data = $request->validate(['account' => ['required', 'string', 'max:20']]);
+
+        return response()->json(app(\App\Services\Demo\DemoDataService::class)->signIn($data['account'], $request->userAgent()));
+    }
+
     /** Send a sign-in code by SMS to a mobile number (204 whether or not the number has an account). */
     public function phoneRequest(Request $request): Response
     {

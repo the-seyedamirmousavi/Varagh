@@ -9,6 +9,7 @@ use App\Services\PhoneNumbers;
 use App\Services\Security\JwtService;
 use App\Services\Sms\KavenegarSmsSender;
 use App\Services\Sms\SmsException;
+use App\Services\Sms\SmsIrSmsSender;
 use App\Support\StartupGuard;
 use Illuminate\Support\Facades\Http;
 use RuntimeException;
@@ -143,6 +144,41 @@ class UnitTest extends TestCase
         $sender->sendCode('+989123456789', '123456');
     }
 
+    public function test_smsir_sends_the_code_through_the_verify_template(): void
+    {
+        config(['varagh.auth.sms.smsir.api_key' => 'KEY123', 'varagh.auth.sms.smsir.template_id' => '100001']);
+        Http::fake(['api.sms.ir/*' => Http::sequence()
+            ->push(['status' => 1, 'message' => 'موفق', 'data' => ['messageId' => 1, 'cost' => 1]])
+            ->push(['status' => 104, 'message' => 'invalid template'])
+            ->pushStatus(500)]);
+        $sender = new SmsIrSmsSender();
+        $sender->sendCode('+989123456789', '123456');
+        Http::assertSent(fn ($r) => $r->url() === 'https://api.sms.ir/v1/send/verify'
+            && $r->hasHeader('X-API-KEY', 'KEY123')
+            && $r['mobile'] === '09123456789' && $r['templateId'] === 100001
+            && $r['parameters'] === [['name' => 'CODE', 'value' => '123456']]);
+        try {
+            $sender->sendCode('+989123456789', '123456');
+            $this->fail('a rejected message must raise');
+        } catch (SmsException $e) {
+            $this->assertStringNotContainsString('KEY123', $e->getMessage());
+        }
+        $this->expectException(SmsException::class);
+        $sender->sendCode('+989123456789', '123456');
+    }
+
+    public function test_smsir_refuses_foreign_numbers_without_calling_the_gateway(): void
+    {
+        config(['varagh.auth.sms.smsir.api_key' => 'KEY123', 'varagh.auth.sms.smsir.template_id' => '100001']);
+        Http::fake();
+        try {
+            (new SmsIrSmsSender())->sendCode('+14155550123', '123456');
+            $this->fail('a foreign number must raise');
+        } catch (SmsException) {
+            Http::assertNothingSent();
+        }
+    }
+
     // ---------------------------------------------------------------- production guard
 
     private function guardConfig(array $override = []): array
@@ -174,6 +210,14 @@ class UnitTest extends TestCase
     {
         config(['varagh.public_base_url' => 'https://x', 'varagh.payment.sandbox.enabled' => false, 'varagh.auth.oidc_providers' => [], 'varagh.auth.phone_login_enabled' => true,
             'varagh.auth.sms' => ['provider' => 'KAVENEGAR', 'pepper' => 'a-long-enough-secret-value', 'kavenegar' => ['api_key' => 'k', 'template' => 'verify']]]);
+        StartupGuard::switchOffIncompleteLogins(true);
+        $this->assertTrue(config('varagh.auth.phone_login_enabled'));
+
+        // sms.ir needs its key and template id; without the id the login is switched off again.
+        config(['varagh.auth.sms' => ['provider' => 'SMSIR', 'pepper' => 'a-long-enough-secret-value', 'smsir' => ['api_key' => 'k', 'template_id' => '']]]);
+        StartupGuard::switchOffIncompleteLogins(true);
+        $this->assertFalse(config('varagh.auth.phone_login_enabled'));
+        config(['varagh.auth.phone_login_enabled' => true, 'varagh.auth.sms.smsir.template_id' => '100001']);
         StartupGuard::switchOffIncompleteLogins(true);
         $this->assertTrue(config('varagh.auth.phone_login_enabled'));
     }

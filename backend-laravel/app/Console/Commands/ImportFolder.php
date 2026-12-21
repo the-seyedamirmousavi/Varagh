@@ -13,7 +13,7 @@ use Illuminate\Console\Command;
 class ImportFolder extends Command
 {
     protected $signature = 'varagh:import-folder {path : folder with PDF files}
-        {--price=0 : price in the catalog currency, 0 = free}
+        {--gold : for gold members only (default: free for everyone)}
         {--publish : publish the books right away}
         {--category=* : category slug (repeatable)}
         {--author= : author to use when the PDF does not name one}';
@@ -29,7 +29,7 @@ class ImportFolder extends Command
             return self::FAILURE;
         }
         $results = $importer->importDirectory($admin, (string) $this->argument('path'), [
-            'price' => (int) $this->option('price'), 'publish' => (bool) $this->option('publish'),
+            'access' => $this->option('gold') ? 'GOLD' : 'FREE', 'publish' => (bool) $this->option('publish'),
             'categories' => (array) $this->option('category'), 'author' => $this->option('author') ?: null,
         ]);
         $counts = ['created' => 0, 'skipped' => 0, 'failed' => 0];

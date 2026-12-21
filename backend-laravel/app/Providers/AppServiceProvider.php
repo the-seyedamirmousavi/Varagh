@@ -8,6 +8,7 @@ use App\Services\Security\JwtService;
 use App\Services\Security\PasswordService;
 use App\Services\Sms\KavenegarSmsSender;
 use App\Services\Sms\LoggingSmsSender;
+use App\Services\Sms\SmsIrSmsSender;
 use App\Services\Sms\SmsSender;
 use App\Services\Storage\StorageService;
 use App\Support\AutoMigrate;
@@ -21,17 +22,56 @@ class AppServiceProvider extends ServiceProvider
 {
     public function register(): void
     {
+        $this->app->bind(\App\Services\Catalog\BookPresenter::class, \App\Services\Catalog\LocalizedBookPresenter::class);
         $this->app->singleton(StorageService::class);
+        // One instance per request, so terminate() deletes the pieces this request joined.
+        $this->app->singleton(\App\Http\Middleware\AssembleChunkedUploads::class);
         $this->app->singleton(JwtService::class);
         $this->app->singleton(PasswordService::class);
         $this->app->singleton(\App\Services\Commerce\DiscountService::class); // remembers the running discounts for one request
         $this->app->bind(OidcTokenVerifier::class, DiscoveringOidcTokenVerifier::class);
-        $this->app->bind(SmsSender::class, fn () => strtoupper((string) config('varagh.auth.sms.provider')) === 'KAVENEGAR'
-            ? new KavenegarSmsSender() : new LoggingSmsSender());
+        $this->app->bind(SmsSender::class, fn () => match (strtoupper((string) config('varagh.auth.sms.provider'))) {
+            'SMSIR' => new SmsIrSmsSender(),
+            'KAVENEGAR' => new KavenegarSmsSender(),
+            default => new LoggingSmsSender(),
+        });
     }
 
     public function boot(): void
     {
+        \App\Models\User::created(function ($user) {
+            if (app()->runningInConsole() || $user->is_ai || !request()->is('v1/auth/*','v2/auth/*')) return;
+            \Illuminate\Support\Facades\DB::afterCommit(function () {
+                try {
+                    \App\Http\Controllers\SiteMetricsController::countEvent('signup_completed','Unknown');
+                } catch (\Throwable $error) {
+                    report($error);
+                }
+            });
+        });
+
+        \Illuminate\Support\Facades\Route::middleware(['api','developer','admin','throttle:publish'])
+            ->prefix('v1/publish/books/{id}/instagram')->group(function () {
+                $posts = \App\Http\Controllers\InstagramPostController::class;
+                \Illuminate\Support\Facades\Route::get('/', [$posts,'show'])->whereUuid('id');
+                \Illuminate\Support\Facades\Route::post('/', [$posts,'store'])->whereUuid('id');
+                \Illuminate\Support\Facades\Route::get('/{hash}', [$posts,'image'])->whereUuid('id')->where('hash','[a-f0-9]{64}');
+            });
+        $android = \App\Http\Controllers\AndroidReleaseController::class;
+        \Illuminate\Support\Facades\Route::get('/download/varagh.apk', [$android, 'download']);
+        \Illuminate\Support\Facades\Route::get('/download/varagh.json', [$android, 'info']);
+        \Illuminate\Support\Facades\Route::post('/v1/publish/android-release', [$android, 'publish'])
+            ->middleware(['api', 'developer', 'admin', 'throttle:publish']);
+
+        // The creators' dashboard: Persian digits, and rials shown as toman.
+        \Illuminate\Support\Facades\View::composer('dashboard.*', fn ($view) => $view->with([
+            'fa' => fn ($n, bool $group = true) => \App\Support\Fa::num($n, $group),
+            'toman' => fn ($rials) => \App\Support\Fa::num(intdiv((int) $rials, 10)),
+        ]));
+        // The admin's choices in the panel (sign-in methods, ways of paying) over the .env, before the checks below.
+        \App\Services\Settings\AppSettings::apply();
+        // ... and the money side («مدل درآمد»: prices, the split, invitations, gold content)
+        \App\Services\Settings\RevenueSettings::apply();
         StartupGuard::switchOffIncompleteLogins($this->app->environment('production'));
         StartupGuard::check(config('varagh'), $this->app->environment('production'));
 
@@ -48,7 +88,15 @@ class AppServiceProvider extends ServiceProvider
         // Credential and SMS endpoints: per client IP.
         RateLimiter::for('auth', $limit('auth_per_minute', fn (Request $r) => 'auth:'.$r->ip()));
         RateLimiter::for('callback', $limit('callback_per_minute', fn (Request $r) => 'cb:'.$r->ip()));
+        // Starting purchases: per installation and per IP.
+        RateLimiter::for('premium', fn (Request $r) => $enabled()
+            ? [Limit::perMinute((int) config('varagh.security.rate_limit.premium_per_minute'))->by('pr:'.$r->ip()),
+                Limit::perMinute((int) config('varagh.security.rate_limit.premium_per_minute'))->by('pri:'.$r->header('X-Install-Id'))]
+            : Limit::none());
         RateLimiter::for('mcp', $limit('mcp_per_minute', fn (Request $r) => 'mcp:'.$r->ip()));
+        // publishing books with a token: a few requests per book, never a flood
+        RateLimiter::for('publish', fn (Request $r) => \Illuminate\Cache\RateLimiting\Limit::perMinute(120)->by('publish:'.$r->ip()));
+        RateLimiter::for('studio-work', fn (Request $r) => Limit::perMinute(120)->by('studio-work:'.$r->ip()));
         RateLimiter::for('analytics', $limit('analytics_per_minute', fn (Request $r) => 'an:'.$r->ip()));
         // Purchases: per reader (hash of the bearer token), so one reader cannot lock others out behind a shared IP.
         RateLimiter::for('purchase', $limit('purchase_per_minute', fn (Request $r) => 'buy:'

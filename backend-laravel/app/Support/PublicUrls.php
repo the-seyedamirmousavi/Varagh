@@ -23,7 +23,17 @@ final class PublicUrls
 
     public static function cover(string $bookId, int $version): string
     {
-        return self::api("/books/{$bookId}/cover?v={$version}");
+        return self::api("/books/{$bookId}/cover?v={$version}&coverRevision=1");
+    }
+
+    public static function editionCover(string $bookId, string $language, string $sha256): string
+    {
+        return self::api("/books/{$bookId}/cover?language=".rawurlencode($language)."&v={$sha256}");
+    }
+
+    public static function poster(string $bookId, string $language, int $version): string
+    {
+        return self::api("/books/{$bookId}/posters/{$language}?v={$version}");
     }
 
     public static function avatar(string $userId): string

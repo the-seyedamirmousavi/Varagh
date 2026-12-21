@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Services\Media\AudioService;
+use App\Services\Media\BookImagePreview;
 use App\Services\Media\ContentService;
 use App\Services\Media\RangeFileResponse;
 use App\Support\CurrentUser;
@@ -18,26 +19,52 @@ use Symfony\Component\HttpFoundation\Response;
  */
 class MediaController extends Controller
 {
-    public function __construct(private readonly ContentService $content, private readonly AudioService $audio)
-    {
+    public function __construct(
+        private readonly ContentService $content,
+        private readonly AudioService $audio,
+        private readonly BookImagePreview $preview,
+    ) {
     }
 
     /** Cover image of a store book (public). */
-    public function cover(string $id): BinaryFileResponse
+    public function cover(Request $request, string $id): BinaryFileResponse
     {
-        $f = $this->content->cover($id);
+        $language = $request->query('language');
+        $f = $this->content->cover($id, is_string($language) ? $language : null, CurrentUser::id());
 
-        return RangeFileResponse::publicImage($f['path'], $f['contentType'], $f['sha256']);
+        return $this->bookImage($request->boolean('preview') ? $this->preview->make($f, 480, 760) : $f);
+    }
+
+    /** A banner poster in one language. */
+    public function poster(Request $request, string $id, string $language): BinaryFileResponse
+    {
+        $f = $this->content->poster($id, $language, viewer: CurrentUser::id());
+
+        return $this->bookImage($request->boolean('preview') ? $this->preview->make($f, 960, 640) : $f);
+    }
+
+    private function bookImage(array $file): BinaryFileResponse
+    {
+        if ($file['private'] ?? false) {
+            $response = RangeFileResponse::privateFile($file['path'], $file['contentType'], $file['sha256'], null);
+            $response->headers->set('Cache-Control', 'private, no-store');
+
+            return $response;
+        }
+
+        return RangeFileResponse::publicImage($file['path'], $file['contentType'], $file['sha256']);
     }
 
     /** The book's PDF. ETag is the file's SHA-256; X-Content-Version matches contentVersion of the book. */
     public function pdf(Request $request, string $id): BinaryFileResponse|Response
     {
-        $f = $this->content->pdf(CurrentUser::id(), $id);
+        $language = $request->query('language');
+        $f = $this->content->pdf(CurrentUser::id(), $id, is_string($language) ? $language : null);
         if ($bad = RangeFileResponse::unsatisfiable($request, $f['path'])) {
             return $bad;
         }
-        $response = RangeFileResponse::privateFile($f['path'], $f['contentType'], $f['sha256'], "book-{$id}.pdf");
+        $suffix = is_string($language) ? preg_replace('/[^A-Za-z-]/', '', $language) : '';
+        $response = RangeFileResponse::privateFile($f['path'], $f['contentType'], $f['sha256'], "book-{$id}".($suffix !== '' ? "-{$suffix}" : '').'.pdf');
         $response->headers->set('X-Content-Version', (string) $f['version']);
 
         return $response;
@@ -79,10 +106,12 @@ class MediaController extends Controller
             'positionMs' => ['required', 'integer', 'min:0'],
             'completed' => ['nullable', 'boolean'],
             'clientUpdatedAt' => ['nullable', 'integer'],
+            'listenedMs' => ['nullable', 'integer', 'min:0'], // played since the last save, for the listening accounts
         ]);
 
         return response()->json($this->audio->saveProgress(CurrentUser::requireId(), $id, strtolower($data['trackId']),
-            (int) $data['positionMs'], (bool) ($data['completed'] ?? false), isset($data['clientUpdatedAt']) ? (int) $data['clientUpdatedAt'] : null));
+            (int) $data['positionMs'], (bool) ($data['completed'] ?? false), isset($data['clientUpdatedAt']) ? (int) $data['clientUpdatedAt'] : null,
+            (int) ($data['listenedMs'] ?? 0)));
     }
 
     /** The reader's listening history. */

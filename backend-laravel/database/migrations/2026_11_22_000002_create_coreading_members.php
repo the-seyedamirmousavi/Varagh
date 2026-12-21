@@ -1,0 +1,32 @@
+<?php
+
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Schema;
+
+return new class extends Migration {
+    public function up(): void
+    {
+        Schema::create('coreading_groups', function (Blueprint $table) {
+            $table->uuid('id')->primary();
+            $table->foreignUuid('book_id')->constrained('books')->cascadeOnDelete();
+            $table->foreignUuid('owner_id')->constrained('users')->cascadeOnDelete();
+            $table->string('name', 80);
+            $table->timestamp('starts_at');
+            $table->unsignedSmallInteger('days');
+        });
+        Schema::create('coreading_members', function (Blueprint $table) {
+            $table->foreignUuid('group_id')->constrained('coreading_groups')->cascadeOnDelete();
+            $table->foreignUuid('user_id')->constrained('users')->cascadeOnDelete();
+            $table->boolean('accepted')->default(false);
+            $table->primary(['group_id', 'user_id']);
+            $table->index(['user_id', 'accepted']);
+        });
+    }
+
+    public function down(): void
+    {
+        Schema::dropIfExists('coreading_members');
+        Schema::dropIfExists('coreading_groups');
+    }
+};

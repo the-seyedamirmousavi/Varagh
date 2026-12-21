@@ -46,15 +46,19 @@ class PaymentService
     /** @return list<string> */
     public function enabledProviders(): array
     {
-        return $this->providers->enabledIds();
+        $providers = $this->providers->enabledIds();
+        return app(SepGateway::class)->enabled() ? [...$providers, SepGateway::ID] : $providers;
     }
 
     // ------------------------------------------------------------------ initiate
 
     public function initiate(string $userId, string $orderId, ?string $providerId): array
     {
-        $provider = $this->providers->require($providerId);
-        $prepared = DB::transaction(function () use ($userId, $orderId, $provider) {
+        $sep = app(SepGateway::class);
+        $useSep = $sep->enabled() && ($providerId === null || strtoupper($providerId) === SepGateway::ID);
+        $provider = $useSep ? null : $this->providers->require($providerId);
+        $method = $provider?->id() ?? SepGateway::ID;
+        $prepared = DB::transaction(function () use ($userId, $orderId, $provider, $method) {
             $order = Str::isUuid($orderId) ? Order::where('id', $orderId)->where('user_id', $userId)->first() : null;
             if ($order === null) {
                 throw ApiException::notFound('ORDER_NOT_FOUND', 'Order not found');
@@ -65,13 +69,21 @@ class PaymentService
             if ($order->status !== 'PENDING') {
                 throw ApiException::conflict('ORDER_NOT_PAYABLE', 'This order can no longer be paid; start a new purchase');
             }
+            $book = Book::find($order->book_id);
+            if (! $book?->requiresPurchase() || ! $book->isPublishedInStore() || $book->user_publisher_id === $userId
+                || $book->price_amount !== $order->amount || $book->price_currency !== $order->currency) {
+                throw ApiException::conflict('ORDER_NOT_PAYABLE', 'The listing changed; start a new purchase');
+            }
+            if ($this->entitlements->hasAccess($userId, $order->book_id) || $this->entitlements->isBlocked($userId, $order->book_id)) {
+                throw ApiException::conflict('ORDER_NOT_PAYABLE', 'This account cannot buy this book');
+            }
             if (! $order->expires_at->isAfter(Carbon::now())) {
                 return ['expired' => true];
             }
-            if (! $provider->supportsCurrency($order->currency)) {
+            if (! ($provider?->supportsCurrency($order->currency) ?? ($order->currency === 'IRR'))) {
                 throw ApiException::invalid('CURRENCY_NOT_SUPPORTED', "This payment method does not support {$order->currency}");
             }
-            $existing = PaymentTransaction::where('order_id', $orderId)->where('provider', $provider->id())
+            $existing = $provider === null ? null : PaymentTransaction::where('order_id', $orderId)->where('provider', $method)
                 ->where('status', 'INITIATED')->orderByDesc('created_at')->first();
             if ($existing !== null && ! $existing->created_at->isAfter(Carbon::now()->subMinutes(self::GATEWAY_SESSION_MINUTES))) {
                 $existing = null;
@@ -79,7 +91,7 @@ class PaymentService
 
             return [
                 'expired' => false, 'amount' => $order->amount, 'currency' => $order->currency,
-                'title' => Book::whereKey($order->book_id)->value('title') ?? 'Varagh', 'existing' => $existing,
+                'title' => $book->title, 'existing' => $existing,
             ];
         });
         if ($prepared['expired']) {
@@ -100,25 +112,68 @@ class PaymentService
         }
 
         $transactionId = (string) Str::uuid();
-        $callback = PublicUrls::api('/payments/callback/'.strtolower($provider->id()));
+        $callback = PublicUrls::api('/payments/callback/'.strtolower($method));
         try { // the network call happens outside any database transaction
-            $initiated = $provider->initiate([
+            $initiated = $provider === null ? $sep->initiateAmount($prepared['currency'], (int) $prepared['amount']) : $provider->initiate([
                 'orderId' => $orderId, 'transactionId' => $transactionId, 'amount' => (int) $prepared['amount'],
                 'currency' => $prepared['currency'], 'description' => $prepared['title'], 'callbackUrl' => $callback,
             ]);
         } catch (ProviderException $e) {
-            Log::warning("Payment provider {$provider->id()} could not start a payment: ".$e->getMessage());
+            Log::warning("Payment provider {$method} could not start a payment: ".$e->getMessage());
             throw new ApiException(502, 'PAYMENT_PROVIDER_ERROR', 'The payment gateway is unavailable, try again shortly');
         }
-        DB::transaction(function () use ($transactionId, $orderId, $provider, $initiated, $prepared, $userId) {
+        DB::transaction(function () use ($transactionId, $orderId, $method, $initiated, $prepared, $userId) {
             PaymentTransaction::create([
-                'id' => $transactionId, 'order_id' => $orderId, 'provider' => $provider->id(), 'status' => 'INITIATED',
+                'id' => $transactionId, 'order_id' => $orderId, 'provider' => $method, 'status' => 'INITIATED',
                 'provider_reference' => $initiated['reference'], 'amount' => (int) $prepared['amount'], 'currency' => $prepared['currency'],
             ]);
-            $this->audit->user($userId, 'PAYMENT_INITIATED', 'PaymentTransaction', $transactionId, "order={$orderId} provider={$provider->id()}");
+            $this->audit->user($userId, 'PAYMENT_INITIATED', 'PaymentTransaction', $transactionId, "order={$orderId} provider={$method}");
         });
 
-        return ['orderId' => $orderId, 'transactionId' => $transactionId, 'provider' => $provider->id(), 'paymentUrl' => $initiated['paymentUrl']];
+        return ['orderId' => $orderId, 'transactionId' => $transactionId, 'provider' => $method, 'paymentUrl' => $initiated['paymentUrl']];
+    }
+
+    public function handleSepCallback(array $params): array
+    {
+        $params = SepReservation::fields($params);
+        $match = SepReservation::lookup(PaymentTransaction::query(), $params['ResNum']);
+        if (!$match) {
+            return ['orderId' => null, 'status' => 'UNKNOWN'];
+        }
+        [$source, $terminal] = $match;
+        return DB::transaction(function () use ($params, $terminal, $source) {
+            $attempt = PaymentTransaction::whereKey($source->id)->where('provider', SepGateway::ID)
+                ->where('provider_reference', $source->provider_reference)->lockForUpdate()->first();
+            if ($attempt === null) {
+                return ['orderId' => null, 'status' => 'UNKNOWN'];
+            }
+            $order = Order::whereKey($attempt->order_id)->lockForUpdate()->firstOrFail();
+            $status = ['orderId' => $order->id, 'status' => $order->status === 'PAID' ? 'PAID' : 'PENDING'];
+            $reference = $params['RefNum'] ?? null;
+            if ($attempt->status !== 'INITIATED' || ($params['State'] ?? null) !== 'OK'
+                || ! in_array($params['Status'] ?? null, [2, '2'], true)
+                || ! is_string($reference) || ! preg_match('~\A[A-Za-z0-9+/=_-]{1,100}\z~D', $reference)) {
+                return $status;
+            }
+            $hash = hash('sha256', $reference);
+            if (DB::table('sep_payment_receipts')->where('reference_hash', $hash)->exists()
+                || ! app(SepGateway::class)->verify($reference, $terminal, (int) $attempt->amount)
+                || ! DB::table('sep_payment_receipts')->insertOrIgnore(['reference_hash' => $hash, 'order_id' => $attempt->id])) {
+                return $status;
+            }
+            $attempt->fill(['status' => 'SUCCEEDED', 'provider_payment_id' => $reference, 'verified_at' => Carbon::now()])->save();
+            if (in_array($order->status, ['PENDING', 'EXPIRED', 'CANCELLED', 'FAILED'], true)) {
+                $order->fill(['status' => 'PAID', 'paid_at' => Carbon::now()])->save();
+                $this->entitlements->grant($order->user_id, $order->book_id, $order->id, 'PURCHASE');
+                app(\App\Services\Accounting\AccountingService::class)->recordBookSale($order);
+                $this->audit->system('ORDER_PAID', 'Order', $order->id, 'provider=SEP');
+
+                return ['orderId' => $order->id, 'status' => 'PAID'];
+            }
+            $this->audit->system('DUPLICATE_PAYMENT_NEEDS_REFUND', 'PaymentTransaction', $attempt->id, "order={$order->id}");
+
+            return $status;
+        });
     }
 
     // ------------------------------------------------------------------ browser callback
@@ -202,6 +257,7 @@ class PaymentService
                     app(DiscountService::class)->redeem($discount, $book, null, $order->user_id, $order->id, (int) $order->original_amount, (int) $order->amount);
                 }
                 $this->audit->system('ORDER_PAID', 'Order', $order->id, "provider={$provider->id()} amount={$t->amount} {$t->currency}");
+                app(\App\Services\Accounting\AccountingService::class)->recordBookSale($order);
 
                 return ['orderId' => $order->id, 'status' => 'PAID'];
             case 'PAID':
@@ -300,6 +356,7 @@ class PaymentService
     {
         $now = Carbon::now();
         $open = PaymentTransaction::where('status', 'INITIATED')
+            ->where('provider', '<>', SepGateway::ID)
             ->where('created_at', '<', $now->copy()->subMinutes(2)->format('Y-m-d H:i:s.u'))
             ->where('created_at', '>', $now->copy()->subHours(24)->format('Y-m-d H:i:s.u'))
             ->orderBy('created_at')->limit(50)->get();

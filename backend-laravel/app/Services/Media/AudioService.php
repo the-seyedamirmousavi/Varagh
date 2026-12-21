@@ -99,9 +99,13 @@ class AudioService
     }
 
     /** @return array{applied: bool, progress: array} */
-    public function saveProgress(string $userId, string $bookId, string $trackId, int $positionMs, bool $completed, ?int $clientUpdatedAt): array
+    public function saveProgress(string $userId, string $bookId, string $trackId, int $positionMs, bool $completed, ?int $clientUpdatedAt, int $listenedMs = 0): array
     {
-        $this->requireAudio($userId, $bookId);
+        $book = $this->requireAudio($userId, $bookId);
+        if ($listenedMs > 0 && Str::isUuid($trackId) && AudioTrack::where('id', $trackId)->where('book_id', $bookId)->exists()) {
+            $listenedMs = min($listenedMs, 10 * 60 * 1000); // one save covers at most ten minutes
+            app(\App\Services\Accounting\ListeningLedger::class)->record($userId, \App\Support\CurrentInstall::id(), 'LISTEN', 'BOOK', $bookId, null, $book->isGold(), $listenedMs);
+        }
         $track = (Str::isUuid($trackId) ? AudioTrack::where('id', $trackId)->where('book_id', $bookId)->first() : null)
             ?? throw ApiException::invalid('INVALID_TRACK', 'The track does not belong to this book');
         $now = Carbon::now();
@@ -152,7 +156,7 @@ class AudioService
                 'bookId' => $r->book_id,
                 'title' => $b?->title,
                 'author' => $b?->author,
-                'coverUrl' => $b !== null && $b->has_cover ? PublicUrls::cover($b->id, (int) $b->cover_version) : null,
+                'coverUrl' => $b !== null && $b->has_cover ? PublicUrls::cover($b->id, (int) $b->content_version) : null,
                 'totalDurationMs' => $b === null ? 0 : (int) $b->audio_total_duration_ms,
                 'progress' => $this->toDto($r),
             ];

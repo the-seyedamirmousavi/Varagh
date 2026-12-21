@@ -10,9 +10,9 @@ class PaymentProviders
     /** @var array<string, PaymentProvider> */
     private array $byId = [];
 
-    public function __construct(ZarinpalPaymentProvider $zarinpal, SandboxPaymentProvider $sandbox)
+    public function __construct(ZarinpalPaymentProvider $zarinpal, SandboxPaymentProvider $sandbox, CryptoSandboxPaymentProvider $cryptoSandbox)
     {
-        foreach ([$zarinpal, $sandbox] as $provider) {
+        foreach ([$zarinpal, $sandbox, $cryptoSandbox] as $provider) {
             $this->byId[strtoupper($provider->id())] = $provider;
         }
     }
@@ -39,6 +39,18 @@ class PaymentProviders
         }
 
         return $provider;
+    }
+
+    /**
+     * The provider that takes payments by [$method] (CARD or CRYPTO): the configured one for it, else the first enabled
+     * one of that kind; null when none is switched on.
+     */
+    public function forMethod(string $method): ?PaymentProvider
+    {
+        $preferred = strtoupper((string) config($method === PaymentProvider::CRYPTO ? 'varagh.payment.crypto_provider' : 'varagh.payment.default_provider'));
+        $candidates = array_filter($this->byId, fn (PaymentProvider $p) => $p->method() === $method && $p->isEnabled());
+
+        return $candidates[$preferred] ?? (array_values($candidates)[0] ?? null);
     }
 
     /** @return list<string> */

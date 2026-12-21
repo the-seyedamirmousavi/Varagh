@@ -9,7 +9,7 @@ use Illuminate\Support\Str;
 
 /**
  * Creates books from PDF files the admin already has: one draft per PDF, with title, author and page count
- * read from the file (or taken from the file name), an optional cover found next to it, and a price. Meant for
+ * read from the file (or taken from the file name), an optional cover found next to it, and who may read it. Meant for
  * the "automatic" side of adding books; the form in the panel is the manual side. Files already in the catalog
  * (same SHA-256) are skipped, so running an import twice is harmless.
  */
@@ -22,7 +22,7 @@ class BookImporter
     }
 
     /**
-     * @param  array{price?: int, currency?: ?string, publish?: bool, categories?: list<string>, author?: ?string, tags?: list<string>}  $options
+     * @param  array{access?: string, publish?: bool, categories?: list<string>, author?: ?string, tags?: list<string>}  $options
      * @return array{status: 'created'|'skipped'|'failed', title: string, bookId: ?string, message: ?string}
      */
     public function importFile(string $adminId, string $path, string $originalName, array $options = [], ?string $coverPath = null): array
@@ -43,8 +43,7 @@ class BookImporter
                 'title' => mb_substr($title, 0, 300),
                 'author' => $options['author'] ?? $info['author'],
                 'pageCount' => $info['pages'],
-                'priceAmount' => (int) ($options['price'] ?? 0),
-                'priceCurrency' => $options['currency'] ?? null,
+                'access' => strtoupper((string) ($options['access'] ?? 'FREE')),
                 'categories' => $options['categories'] ?? [],
                 'tags' => $options['tags'] ?? ['import'],
             ]);

@@ -1,0 +1,153 @@
+{
+  "tag": "varagh-demo",
+  "books": [
+    {
+      "slug": "rubaiyat",
+      "title": "رباعیات خیام",
+      "author": "عمر خیام نیشابوری",
+      "description": "گزیده‌ای از رباعیات خیام دربارهٔ گذر عمر و غنیمت دانستن دم؛ همراه با ترجمهٔ انگلیسی ادوارد فیتزجرالد و نسخهٔ صوتی انگلیسی. (کتاب نمونهٔ ورق)",
+      "language": "fa",
+      "price": 0,
+      "featured": true,
+      "cover": "rubaiyat/cover.png",
+      "pdf": "rubaiyat/fa.pdf",
+      "pageCount": 5,
+      "editions": [
+        {
+          "language": "en",
+          "title": "Rubáiyát of Omar Khayyám",
+          "file": "rubaiyat/en.pdf"
+        }
+      ],
+      "tracks": [
+        {
+          "title": "Part one: Morning",
+          "file": "rubaiyat/track1.wav",
+          "durationMs": 50640,
+          "chapters": []
+        },
+        {
+          "title": "Part two: The Moving Finger",
+          "file": "rubaiyat/track2.wav",
+          "durationMs": 31260,
+          "chapters": [
+            {
+              "title": "The Moving Finger",
+              "startMs": 0
+            },
+            {
+              "title": "Ah, Love",
+              "startMs": 16145
+            }
+          ]
+        }
+      ],
+      "posters": [
+        {
+          "language": "fa",
+          "file": "rubaiyat/poster-fa.png"
+        },
+        {
+          "language": "en",
+          "file": "rubaiyat/poster-en.png"
+        },
+        {
+          "language": "ru",
+          "file": "rubaiyat/poster-ru.png"
+        }
+      ]
+    },
+    {
+      "slug": "moon-garden",
+      "title": "باغ کوچکِ ماه",
+      "author": "قصه‌ای از ورق",
+      "description": "قصهٔ دختری به نام نیلوفر که هر شب برای ماه کتاب می‌خواند، و گلدانی که در نور ماه به باغ تبدیل شد. به فارسی، انگلیسی و عربی، با روایت صوتی انگلیسی. (کتاب نمونهٔ ورق)",
+      "language": "fa",
+      "price": 0,
+      "featured": true,
+      "cover": "moon-garden/cover.png",
+      "pdf": "moon-garden/fa.pdf",
+      "pageCount": 5,
+      "editions": [
+        {
+          "language": "en",
+          "title": "The Moon's Little Garden",
+          "file": "moon-garden/en.pdf"
+        },
+        {
+          "language": "ar",
+          "title": "حديقة القمر الصغيرة",
+          "file": "moon-garden/ar.pdf"
+        }
+      ],
+      "tracks": [
+        {
+          "title": "Chapter one: The Seed",
+          "file": "moon-garden/track1.wav",
+          "durationMs": 39305,
+          "chapters": []
+        },
+        {
+          "title": "Chapter two: A Silver Sprout",
+          "file": "moon-garden/track2.wav",
+          "durationMs": 27670,
+          "chapters": []
+        },
+        {
+          "title": "Chapter three: The Garden",
+          "file": "moon-garden/track3.wav",
+          "durationMs": 32965,
+          "chapters": []
+        }
+      ],
+      "posters": [
+        {
+          "language": "fa",
+          "file": "moon-garden/poster-fa.png"
+        },
+        {
+          "language": "en",
+          "file": "moon-garden/poster-en.png"
+        },
+        {
+          "language": "ru",
+          "file": "moon-garden/poster-ru.png"
+        }
+      ]
+    },
+    {
+      "slug": "slow-reading",
+      "title": "هنر آهسته خواندن",
+      "author": "یادداشتی از ورق",
+      "description": "چهار یادداشت کوتاه دربارهٔ اینکه چطور آرام‌تر، عمیق‌تر و با لذت بیشتر بخوانیم. به فارسی و انگلیسی. (کتاب نمونهٔ ورق)",
+      "language": "fa",
+      "price": 450000,
+      "featured": true,
+      "cover": "slow-reading/cover.png",
+      "pdf": "slow-reading/fa.pdf",
+      "pageCount": 6,
+      "editions": [
+        {
+          "language": "en",
+          "title": "The Art of Slow Reading",
+          "file": "slow-reading/en.pdf"
+        }
+      ],
+      "tracks": [],
+      "posters": [
+        {
+          "language": "fa",
+          "file": "slow-reading/poster-fa.png"
+        },
+        {
+          "language": "en",
+          "file": "slow-reading/poster-en.png"
+        },
+        {
+          "language": "ru",
+          "file": "slow-reading/poster-ru.png"
+        }
+      ]
+    }
+  ]
+}

@@ -14,6 +14,74 @@ class ActivityTest extends TestCase
             ->assertOk()->json();
     }
 
+    public function test_public_highlight_replies_are_scoped_to_the_same_edition_and_page(): void
+    {
+        $admin = $this->registerAdmin();
+        $reader = $this->register();
+        $friend = $this->register();
+        $book = $this->publishedBook($admin, self::unique('Shared notes'), 1000, self::samplePdf(512), 0);
+        $url = "/v1/books/{$book['id']}/highlights";
+        $edition = str_repeat('a', 64);
+        $note = $this->postJson($url, ['page' => 0, 'edition' => $edition, 'body' => 'A good opening',
+            'rects' => [[.1, .2, .9, .3]]], $this->h($reader))->assertOk()->json('0.id');
+        $reply = ['page' => 0, 'edition' => $edition, 'body' => 'I agree', 'parentId' => $note];
+        $this->postJson($url, $reply, $this->h($friend))->assertOk()->assertJsonPath('0.replies.0.body', 'I agree');
+        $this->postJson($url, array_replace($reply, ['page' => 1]), $this->h($friend))->assertNotFound();
+        $this->getJson($url.'?page=0&edition='.str_repeat('b', 64), $this->h($friend))->assertOk()->assertExactJson([]);
+    }
+
+    public function test_public_reading_shelf_shows_published_catalog_books_only(): void
+    {
+        $reader = $this->register();
+        \App\Models\User::whereKey($reader->userId)->update(['username' => 'readingshelf', 'is_public' => true]);
+        $public = $this->addToLibrary($reader, self::unique('Print catalogue'), 'READING');
+        $digital = $this->addToLibrary($reader, self::unique('Digital catalogue'), 'READING');
+        $this->addToLibrary($reader, self::unique('Private import'), 'READING');
+        \App\Models\Book::whereKey($public['book']['id'])->update(['origin' => 'CATALOG', 'status' => 'PUBLISHED']);
+        \App\Models\Book::whereKey($digital['book']['id'])->update(['origin' => 'CATALOG', 'status' => 'PUBLISHED', 'has_pdf' => true]);
+        $this->patchJson("/v1/library/{$public['id']}", ['progressPercent' => 0.35], $this->h($reader))->assertOk();
+
+        $this->getJson('/v1/users/readingshelf')->assertOk()
+            ->assertJsonCount(2, 'readingBooks')
+            ->assertJsonFragment(['id' => $public['book']['id']])
+            ->assertJsonFragment(['id' => $digital['book']['id']])
+            ->assertJsonFragment(['readingProgress' => 0.35])
+            ->assertJsonMissingPath('currentlyReading');
+    }
+
+    public function test_coreading_only_shares_progress_after_invitation_acceptance(): void
+    {
+        $owner = $this->register();
+        $guest = $this->register();
+        $outsider = $this->register();
+        $title = self::unique('Coreading');
+        $entry = $this->addToLibrary($owner, $title, 'READING');
+        $guestEntry = $this->addToLibrary($guest, $title, 'READING');
+        \App\Models\User::whereKey($guest->userId)->update(['username' => 'coreadingguest', 'is_public' => true]);
+        $this->patchJson("/v1/library/{$guestEntry['id']}", ['progressPercent' => 0.8], $this->h($guest))->assertOk();
+        $url = "/v1/books/{$entry['book']['id']}/coreading";
+        $group = $this->postJson($url, ['action' => 'create', 'name' => 'Friends', 'days' => 14, 'username' => 'coreadingguest'], $this->h($owner))
+            ->assertOk()->assertJsonCount(1, 'groups.0.members')->json('groups.0.id');
+        $this->getJson($url, $this->h($guest))->assertOk()->assertJsonPath('invites.0.id', $group)->assertJsonCount(0, 'groups');
+        $this->postJson($url, ['action' => 'accept', 'groupId' => $group], $this->h($outsider))->assertNotFound();
+        $this->postJson($url, ['action' => 'accept', 'groupId' => $group], $this->h($guest))->assertOk()->assertJsonCount(2, 'groups.0.members');
+        $members = collect($this->getJson($url, $this->h($owner))->assertOk()->json('groups.0.members'))->keyBy('id');
+        $this->assertSame('ahead', $members[$guest->userId]['pace']);
+        $this->assertSame('behind', $members[$owner->userId]['pace']);
+
+        $chat = "/v1/coreading/{$group}/messages";
+        $message = ['body' => 'What did you think?', 'clientId' => (string) \Illuminate\Support\Str::uuid()];
+        $this->getJson($chat, $this->h($outsider))->assertNotFound();
+        $this->postJson($chat, $message, $this->h($outsider))->assertNotFound();
+        $first = $this->postJson($chat, $message, $this->h($owner))->assertOk()->json('items.0.id');
+        $this->postJson($chat, $message, $this->h($owner))->assertOk()->assertJsonCount(1, 'items');
+        $this->postJson($chat, ['body' => 'My answer', 'clientId' => (string) \Illuminate\Support\Str::uuid(),
+            'replyTo' => $first, 'spoiler' => true], $this->h($guest))->assertOk()
+            ->assertJsonPath('items.1.quoted', 'What did you think?')->assertJsonPath('items.1.spoiler', true);
+        $this->postJson($url, ['action' => 'leave', 'groupId' => $group], $this->h($guest))->assertOk();
+        $this->getJson($chat, $this->h($guest))->assertNotFound();
+    }
+
     public function test_library_entries_are_idempotent_patchable_and_private(): void
     {
         $alice = $this->register();
@@ -76,6 +144,9 @@ class ActivityTest extends TestCase
         }
         $stats = $this->getJson('/v1/me/stats', $this->h($reader))->assertOk()->json();
         $this->assertSame(20, $stats['totalPagesRead']);
+        $overlap = array_replace($batch[0], ['startedAt' => $start + 60000]);
+        $this->postJson('/v1/sessions', [$overlap], $this->h($reader))->assertNoContent();
+        $this->getJson('/v1/me/stats', $this->h($reader))->assertOk()->assertJsonPath('totalMinutesRead', 30);
         $this->assertSame(30, $stats['totalMinutesRead']);
         $this->assertSame(2, $stats['currentStreakDays']);
         $this->assertSame(0, $stats['totalBooksFinished']);
@@ -89,6 +160,8 @@ class ActivityTest extends TestCase
         $user = $this->register();
         $other = $this->register();
         $me = $this->patchJson('/v1/me', ['displayName' => 'سارا', 'bio' => 'کتاب‌خوان', 'isPublic' => true], $this->h($user))->assertOk()->json();
+        $this->patchJson('/v1/me', ['bio' => ''], $this->h($user))->assertOk()->assertJsonPath('bio', '');
+        $this->patchJson('/v1/me', ['bio' => 'کتاب‌خوان'], $this->h($user))->assertOk()->assertJsonPath('bio', 'کتاب‌خوان');
         $this->assertSame('سارا', $me['displayName']);
         $this->assertTrue($me['isPublic']);
         // Usernames are unique case-insensitively and validated.
@@ -103,8 +176,33 @@ class ActivityTest extends TestCase
             ->assertOk()->assertJsonStructure(['avatarUrl']);
         $this->post('/v1/me/avatar', ['avatar' => self::file('a.png', self::samplePdf(64))], $this->h($user, ['Accept' => 'application/json']))->assertStatus(422);
         $this->get("/v1/users/{$user->userId}/avatar")->assertOk(); // public profile
-        $this->patchJson('/v1/me', ['isPublic' => false], $this->h($user))->assertOk();
-        $this->get("/v1/users/{$user->userId}/avatar")->assertNotFound(); // private again
+        // There is no private profile: an older app asking for one changes nothing.
+        $this->assertTrue($this->patchJson('/v1/me', ['isPublic' => false], $this->h($user))->assertOk()->json('isPublic'));
+        $this->get("/v1/users/{$user->userId}/avatar")->assertOk();
+    }
+
+    public function test_book_readers_are_sorted_by_time_without_double_counting_overlaps(): void
+    {
+        $shorter = $this->register();
+        $longer = $this->register();
+        $viewer = $this->register();
+        $db = \Illuminate\Support\Facades\DB::class;
+        $db::table('users')->whereIn('id', [$shorter->userId, $longer->userId])->update(['is_public' => true]);
+        $bookId = $this->addToLibrary($shorter, self::unique('Reading time'), 'READING')['book']['id'];
+        $now = now('UTC');
+        $db::table('library_entries')->insert([
+            'id' => (string) \Illuminate\Support\Str::uuid(), 'user_id' => $longer->userId,
+            'book_id' => $bookId, 'status' => 'FINISHED', 'created_at' => $now, 'updated_at' => $now,
+        ]);
+        foreach ([[$shorter, 0, 10], [$shorter, 2, 9], [$longer, 0, 12]] as [$reader, $start, $end]) {
+            $db::table('reading_sessions')->insert([
+                'id' => (string) \Illuminate\Support\Str::uuid(), 'user_id' => $reader->userId, 'book_id' => $bookId,
+                'started_at' => $now->copy()->subHour()->addMinutes($start),
+                'ended_at' => $now->copy()->subHour()->addMinutes($end), 'pages_read' => 1,
+            ]);
+        }
+        $this->getJson("/v1/books/$bookId/readers", $this->h($viewer))->assertOk()
+            ->assertJsonPath('0.id', $longer->userId)->assertJsonPath('1.id', $shorter->userId);
     }
 
     public function test_follows_feed_and_privacy(): void
@@ -114,11 +212,9 @@ class ActivityTest extends TestCase
         $carol = $this->register();
         $aliceName = $this->getJson('/v1/me', $this->h($alice))->json('username');
 
-        // A private profile is invisible and cannot be followed.
-        $this->getJson("/v1/users/$aliceName", $this->h($bob))->assertNotFound();
-        $this->postJson("/v1/users/{$alice->userId}/follow", [], $this->h($bob))->assertNotFound();
-
-        $this->patchJson('/v1/me', ['isPublic' => true, 'displayName' => 'Alice'], $this->h($alice))->assertOk();
+        // Every profile is public from the start.
+        $this->assertTrue($this->getJson('/v1/me', $this->h($alice))->json('isPublic'));
+        $this->patchJson('/v1/me', ['displayName' => 'Alice'], $this->h($alice))->assertOk();
         $this->assertFalse($this->getJson("/v1/users/$aliceName", $this->h($bob))->assertOk()->json('isFollowedByMe'));
 
         $this->postJson("/v1/users/{$alice->userId}/follow", [], $this->h($bob))->assertNoContent();
@@ -156,9 +252,9 @@ class ActivityTest extends TestCase
         $this->assertCount(1, $readers);
         $this->assertSame($aliceName, $readers[0]['username']);
 
-        // Going private again hides her from feed and profile, and unfollow works.
+        // Asking to go private changes nothing; unfollow works.
         $this->patchJson('/v1/me', ['isPublic' => false], $this->h($alice))->assertOk();
-        $this->assertSame([], $this->getJson('/v1/feed', $this->h($bob))->json('items'));
+        $this->assertNotSame([], $this->getJson('/v1/feed', $this->h($bob))->json('items'));
         $this->deleteJson("/v1/users/{$alice->userId}/follow", [], $this->h($bob))->assertNoContent();
         $this->deleteJson("/v1/users/{$alice->userId}/follow", [], $this->h($bob))->assertNoContent();
     }

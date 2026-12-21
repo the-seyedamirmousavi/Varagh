@@ -39,9 +39,24 @@ class AdminUserService
         }
         $query->orderByDesc('created_at');
         $total = (clone $query)->count();
-        $rows = $query->forPage($page + 1, $size)->get()->map(fn (User $u) => $this->view($u))->all();
+        $users = $query->forPage($page + 1, $size)->get();
+        $gold = self::goldUserIds($users->pluck('id')->all());
+        $rows = $users->map(fn (User $u) => $this->view($u) + ['gold' => isset($gold[$u->id])])->all();
 
         return Util::page($rows, $page, $size, $total);
+    }
+
+    /** Which of [$ids] are gold members right now (memberships of their own account). @return array<string, true> */
+    public static function goldUserIds(array $ids): array
+    {
+        if ($ids === []) {
+            return [];
+        }
+        $now = Carbon::now()->format('Y-m-d H:i:s.u');
+
+        return DB::table('premium_subscriptions')->whereIn('user_id', $ids)->whereNull('revoked_at')->where('starts_at', '<=', $now)
+            ->where(fn ($q) => $q->whereNull('ends_at')->orWhere('ends_at', '>', $now))
+            ->pluck('user_id')->mapWithKeys(fn ($id) => [$id => true])->all();
     }
 
     public function view(User $u): array
@@ -59,18 +74,16 @@ class AdminUserService
         ];
     }
 
-    public function setEnabled(string $adminId, string $userId, bool $enabled): array
+    public function setEnabled(string $adminId, string $userId, bool $enabled, ?string $reason = null): array
     {
         $user = $this->find($userId);
         if ($user->id === $adminId) {
             throw ApiException::conflict('CANNOT_CHANGE_SELF', 'You cannot switch off your own account');
         }
         $user->enabled = $enabled;
+        $user->ban_reason = $enabled ? null : $reason;
         $user->updated_at = Carbon::now();
         $user->save();
-        if (! $enabled) {
-            DB::table('refresh_tokens')->where('user_id', $userId)->whereNull('revoked_at')->update(['revoked_at' => Carbon::now()]);
-        }
         $this->audit->admin($adminId, $enabled ? 'USER_ENABLED' : 'USER_DISABLED', 'User', $userId);
 
         return $this->view($user);

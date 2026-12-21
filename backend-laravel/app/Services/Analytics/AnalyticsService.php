@@ -100,6 +100,9 @@ class AnalyticsService
         DB::transaction(function () use ($installId) {
             DB::table('analytics_events')->where('install_id', $installId)->delete();
             DB::table('analytics_reading_days')->where('install_id', $installId)->delete();
+            DB::table('push_deliveries')->where('install_id', $installId)->delete();
+            DB::table('install_churn')->where('install_id', $installId)->delete();
+            DB::table('feedback')->where('install_id', $installId)->delete();
             DB::table('analytics_installs')->where('install_id', $installId)->delete();
         });
     }

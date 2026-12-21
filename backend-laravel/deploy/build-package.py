@@ -40,6 +40,35 @@ def ignore(directory, names):
     return out
 
 
+SECRETS = os.path.join(HERE, "env.secrets")
+
+
+def read_secrets():
+    """KEY=VALUE lines of deploy/env.secrets (git-ignored: the owner's SMS token and the like); {} without the file."""
+    if not os.path.exists(SECRETS):
+        return {}
+    out = {}
+    for line in open(SECRETS, encoding="utf-8"):
+        line = line.strip()
+        if line and not line.startswith("#") and "=" in line:
+            key, value = line.split("=", 1)
+            out[key.strip()] = value.strip()
+    return out
+
+
+def fill_env(text, values):
+    """Sets each key in the template: its "KEY=" or commented "# KEY=" line is replaced, else the line is added."""
+    lines = text.split("\n")
+    for key, value in values.items():
+        for i, line in enumerate(lines):
+            if line.lstrip("# ").startswith(key + "="):
+                lines[i] = f"{key}={value}"
+                break
+        else:
+            lines.append(f"{key}={value}")
+    return "\n".join(lines)
+
+
 def main():
     if COMPOSER is None:
         sys.exit("composer.phar not found")
@@ -53,7 +82,17 @@ def main():
     print("composer install --no-dev ...")
     subprocess.run([PHP, COMPOSER, "install", "--no-dev", "--optimize-autoloader", "--no-interaction", "--no-progress", "--prefer-dist"],
                    cwd=target, check=True)
-    shutil.copy(os.path.join(HERE, "env.minimal"), os.path.join(target, ".env.example"))
+    # composer's post-install scripts boot the app, and zero-config then writes secrets for *this* machine;
+    # the host must generate its own, so nothing generated during the build may ship.
+    for generated in ("storage/app/secrets.json", ".env"):
+        p = os.path.join(target, generated)
+        if os.path.exists(p):
+            os.remove(p)
+    for cached in os.listdir(os.path.join(target, "bootstrap", "cache")):
+        if cached != ".gitignore":
+            os.remove(os.path.join(target, "bootstrap", "cache", cached))
+    with open(os.path.join(target, ".env.example"), "w", encoding="utf-8", newline="\n") as f:
+        f.write(fill_env(open(os.path.join(HERE, "env.minimal"), encoding="utf-8").read(), read_secrets()))
     shutil.copy(os.path.join(HERE, "README-DEPLOY.md"), os.path.join(target, "README-DEPLOY.md"))
     for stale in ("composer.lock",):
         pass  # kept: it documents the exact versions in vendor/

@@ -112,7 +112,7 @@ class PhoneAuthService
                 $user = $this->accounts->create($phone, null, null);
                 $this->audit->user($user->id, 'USER_REGISTERED_PHONE', 'User', $user->id, PhoneNumbers::masked($phone));
             } elseif (! $user->enabled) {
-                throw $this->invalidCode();
+                $user->assertAccountEnabled();
             }
             $this->audit->user($user->id, 'USER_LOGIN_PHONE', 'User', $user->id);
 

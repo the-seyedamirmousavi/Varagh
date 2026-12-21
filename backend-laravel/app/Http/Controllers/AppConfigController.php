@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Services\Identity\OidcAuthService;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
 
 /**
  * What the app has to know before anybody is signed in: whether sign-in is required, which sign-in methods
@@ -16,6 +17,15 @@ class AppConfigController extends Controller
      * loginRequired false: readers can browse and download free books without an account. Paid books,
      * purchases, library sync and social features always need one.
      */
+    /**
+     * Where this reader is taken to be and what follows from it (not cached: it depends on the account, the phone and
+     * the address): region IR = Persian and toman, INTL = English and US dollars.
+     */
+    public function region(Request $request): JsonResponse
+    {
+        return response()->json(\App\Support\Region::of($request))->header('Cache-Control', 'no-store');
+    }
+
     public function config(): JsonResponse
     {
         $auth = config('varagh.auth');
@@ -39,7 +49,12 @@ class AppConfigController extends Controller
                 'oidc' => (bool) $auth['oidc_login_enabled'] && $providers !== [],
             ],
             'oidcProviders' => $providers,
+            // development servers only: one-tap sign-in to the sample accounts
+            'demoAccounts' => \App\Services\Demo\DemoDataService::accounts(),
             'analyticsEnabled' => (bool) config('varagh.analytics.enabled'),
+            // when the app asks readers what they think (panel «نظرها و نظرسنجی»)
+            'terms' => \App\Services\Settings\AppSettings::terms(),
+            'survey' => app(\App\Services\Feedback\FeedbackService::class)->settings(),
         ])->header('Cache-Control', 'public, max-age=300');
     }
 }

@@ -13,7 +13,7 @@ use RuntimeException;
  */
 class StorageService
 {
-    private const NAMESPACES = ['pdf', 'audio', 'cover', 'avatar'];
+    private const NAMESPACES = ['pdf', 'audio', 'cover', 'avatar', 'poster', 'voice', 'payout'];
 
     private const HEAD_BYTES = 1024;
 
@@ -114,12 +114,17 @@ class StorageService
 
     public function delete(string $key): void
     {
-        @unlink($this->resolve($key));
+        if (! str_starts_with($key, 'studio-files/')) {
+            @unlink($this->resolve($key));
+        }
     }
 
     /** Keys are validated against a strict pattern and the result must stay inside the root. */
     private function resolve(string $key): string
     {
+        if (preg_match('~^studio-files/[0-9a-f-]{36}/[0-9]{1,5}/[A-Za-z0-9-]{2,8}/(?:book\.pdf|(?:cover|poster)\.(?:png|jpg|webp))/[a-f0-9]{64}$~D', $key)) {
+            return \Illuminate\Support\Facades\Storage::disk('local')->path($key);
+        }
         if (! preg_match('/^([a-z]{3,10})\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/', $key)) {
             throw new \InvalidArgumentException('Invalid storage key');
         }

@@ -15,7 +15,7 @@ class MediaTest extends TestCase
         $reader = $this->register();
         $pdf = self::samplePdf(10000);
         $bookId = $this->publishedBook($admin, self::unique('Pdf'), 1000, $pdf, 0)['id'];
-        $this->buyThroughSandbox($reader, $bookId);
+        $this->giveBook($reader, $bookId);
         $url = "/v1/books/$bookId/content";
 
         $full = $this->get($url, $this->h($reader))->assertOk()
@@ -41,7 +41,7 @@ class MediaTest extends TestCase
         $admin = $this->registerAdmin();
         $reader = $this->register();
         $bookId = $this->publishedBook($admin, self::unique('Ver'), 1000, self::samplePdf(2000), 0)['id'];
-        $this->buyThroughSandbox($reader, $bookId);
+        $this->giveBook($reader, $bookId);
         $sha1 = $this->getJson("/v1/books/$bookId/access", $this->h($reader))->json('pdf.sha256');
 
         $second = self::samplePdf(2500);
@@ -58,12 +58,28 @@ class MediaTest extends TestCase
         $this->assertCount(1, $files);
     }
 
+    public function test_replacing_cover_and_pdf_uses_one_book_version(): void
+    {
+        $admin = $this->registerAdmin();
+        $reader = $this->register();
+        $bookId = $this->publishedBook($admin, self::unique('CoverVersion'), 1000, self::samplePdf(2000), 0)['id'];
+        $this->giveBook($reader, $bookId);
+
+        $this->post("/v1/admin/books/$bookId/cover", ['file' => self::file('cover.png', self::samplePng())],
+            $this->h($admin, ['Accept' => 'application/json']))
+            ->assertOk()->assertJsonPath('contentVersion', 2);
+        $this->get("/v1/books/$bookId/content", $this->h($reader))
+            ->assertOk()->assertHeader('X-Content-Version', '2');
+        $this->assertSame(3, $this->adminUploadPdf($admin, $bookId, self::samplePdf(2500))['contentVersion']);
+        $this->assertFalse(\Illuminate\Support\Facades\Schema::hasColumn('books', 'cover_version'));
+    }
+
     public function test_an_entitled_reader_streams_an_available_audiobook(): void
     {
         $admin = $this->registerAdmin();
         $reader = $this->register();
         $bookId = $this->publishedBook($admin, self::unique('Audio'), 1000, self::samplePdf(1024), 2)['id'];
-        $this->buyThroughSandbox($reader, $bookId);
+        $this->giveBook($reader, $bookId);
 
         $manifest = $this->getJson("/v1/books/$bookId/audio", $this->h($reader))->assertOk()->json();
         $this->assertCount(2, $manifest['tracks']);
@@ -99,7 +115,7 @@ class MediaTest extends TestCase
         $admin = $this->registerAdmin();
         $reader = $this->register();
         $bookId = $this->publishedBook($admin, self::unique('NoAudio'), 1000, self::samplePdf(1024), 0)['id'];
-        $this->buyThroughSandbox($reader, $bookId);
+        $this->giveBook($reader, $bookId);
         $randomTrack = (string) \Illuminate\Support\Str::uuid();
 
         $this->getJson("/v1/books/$bookId/audio", $this->h($reader))->assertNotFound()->assertJsonPath('code', 'AUDIO_NOT_AVAILABLE');
@@ -114,7 +130,7 @@ class MediaTest extends TestCase
         $admin = $this->registerAdmin();
         $reader = $this->register();
         $bookId = $this->publishedBook($admin, self::unique('Off'), 1000, self::samplePdf(1024), 1)['id'];
-        $this->buyThroughSandbox($reader, $bookId);
+        $this->giveBook($reader, $bookId);
         $this->getJson("/v1/books/$bookId/audio", $this->h($reader))->assertOk();
         $this->adminEnableAudiobook($admin, $bookId, false);
         $this->getJson("/v1/books/$bookId/audio", $this->h($reader))->assertNotFound();
@@ -143,7 +159,7 @@ class MediaTest extends TestCase
         $admin = $this->registerAdmin();
         $reader = $this->register();
         $bookId = $this->publishedBook($admin, self::unique('Prog'), 1000, null, 2)['id'];
-        $this->buyThroughSandbox($reader, $bookId);
+        $this->giveBook($reader, $bookId);
         $track = $this->firstTrackId($reader, $bookId);
         $this->getJson("/v1/books/$bookId/audio/progress", $this->h($reader))->assertNoContent();
 
@@ -188,8 +204,8 @@ class MediaTest extends TestCase
         $mallory = $this->register();
         $bookId = $this->publishedBook($admin, self::unique('PrivProg'), 1000, null, 1)['id'];
         $otherBook = $this->publishedBook($admin, self::unique('OtherProg'), 1000, null, 1)['id'];
-        $this->buyThroughSandbox($alice, $bookId);
-        $this->buyThroughSandbox($alice, $otherBook);
+        $this->giveBook($alice, $bookId);
+        $this->giveBook($alice, $otherBook);
         $track = $this->firstTrackId($alice, $bookId);
         $foreignTrack = $this->firstTrackId($alice, $otherBook);
         $this->saveProgress($alice, $bookId, $track, 5000, false, null);

@@ -34,27 +34,37 @@ return Application::configure(basePath: dirname(__DIR__))
         apiPrefix: 'v1',
     )
     ->withMiddleware(function (Middleware $middleware): void {
+        $middleware->web(append: [\App\Http\Middleware\SiteHeaders::class]);
         $middleware->alias([
             'jwt' => AuthenticateJwt::class,
             'admin' => RequireAdmin::class,
             'panel' => \App\Http\Middleware\PanelAuth::class,
+            'creator' => \App\Http\Middleware\CreatorSession::class,
+            'chunked' => \App\Http\Middleware\AssembleChunkedUploads::class,
             'developer' => \App\Http\Middleware\DeveloperTokenAuth::class,
+            'mcp.origin' => \App\Http\Middleware\McpOrigin::class,
         ]);
         // Passwords and book titles are taken exactly as sent: no trimming, no "" -> null conversion.
         $middleware->remove([
             \Illuminate\Foundation\Http\Middleware\TrimStrings::class,
             \Illuminate\Foundation\Http\Middleware\ConvertEmptyStringsToNull::class,
         ]);
+        // Every /v1 request is written to the API log (panel «لاگ درخواست‌ها»), even the ones turned away early.
+        $middleware->prepend(\App\Http\Middleware\LogApiRequests::class);
         $middleware->api(prepend: [RejectMalformedJson::class]);
         $middleware->api(append: [\App\Http\Middleware\RememberInstall::class]);
-        // Behind a hosting panel's proxy the request says http while the visitor used https: believe X-Forwarded-*.
-        $middleware->trustProxies(at: '*');
+        // Behind a hosting panel's proxy the request says http while the visitor used https: believe X-Forwarded-*, but
+        // only from the proxies we know (config varagh.security.trusted_proxies), never from the client itself.
+        $middleware->replace(\Illuminate\Http\Middleware\TrustProxies::class, \App\Http\Middleware\TrustKnownProxies::class);
+        // Floods are turned away right after the real client address is known, before sessions, the database or any
+        // controller (those run in the route groups, after every global middleware).
+        $middleware->append(\App\Http\Middleware\Shield::class);
         // No cron on the host? Due scheduled work (expiring orders, payment checks, purging) runs after ordinary requests.
         $middleware->append(\App\Http\Middleware\RunScheduleWithoutCron::class);
     })
     ->withExceptions(function (Exceptions $exceptions) use ($error): void {
         // The API always answers JSON; the admin panel (HTML forms) gets redirects and flash messages instead.
-        $exceptions->shouldRenderJsonWhen(fn (Request $request) => ! $request->is('admin', 'admin/*'));
+        $exceptions->shouldRenderJsonWhen(fn (Request $request) => ! $request->is('admin', 'admin/*', 'dashboard', 'dashboard/*'));
 
         // The host is not ready (database login, read-only folder...): say what to fix instead of an anonymous 500.
         $exceptions->render(function (\App\Support\SetupException $e, Request $request) use ($error) {
@@ -71,12 +81,15 @@ return Application::configure(basePath: dirname(__DIR__))
             if ($request->is('admin', 'admin/*') && ! $request->expectsJson()) {
                 return back()->withInput($request->except(['password', '_token']))->with('error', $e->getMessage());
             }
+            if ($request->is('dashboard', 'dashboard/*') && ! $request->expectsJson()) { // the creators' dashboard speaks Persian
+                return back()->withInput($request->except(['iban', '_token']))->with('error', \App\Http\Controllers\Dashboard\DashboardController::message($e));
+            }
 
             return $error($e->status, $e->errorCode, $e->getMessage());
         });
 
         $exceptions->render(function (ValidationException $e, Request $request) use ($error) {
-            if ($request->is('admin', 'admin/*') && ! $request->expectsJson()) {
+            if ($request->is('admin', 'admin/*', 'dashboard', 'dashboard/*') && ! $request->expectsJson()) {
                 return null; // Laravel redirects back with the errors
             }
             $fields = [];
@@ -93,11 +106,30 @@ return Application::configure(basePath: dirname(__DIR__))
             [], array_filter(['Retry-After' => $e->getHeaders()['Retry-After'] ?? '60'])));
         $exceptions->render(fn (PostTooLargeException $e) => $error(413, 'FILE_TOO_LARGE', 'The uploaded file is too large'));
         $exceptions->render(fn (ModelNotFoundException $e) => $error(404, 'NOT_FOUND', 'Not found'));
-        $exceptions->render(fn (NotFoundHttpException $e) => $error(404, 'NOT_FOUND', 'Not found'));
+        $exceptions->render(function (NotFoundHttpException $e, Request $request) use ($error) {
+            // A person browsing the website gets its friendly page; the API and the panel keep their answers.
+            if (! $request->is('v1/*', 'admin', 'admin/*', 'dashboard/*') && ! $request->expectsJson() && $request->isMethod('GET')) {
+                return response()->view('site.missing', [], 404);
+            }
+
+            return $error(404, 'NOT_FOUND', 'Not found');
+        });
         $exceptions->render(fn (MethodNotAllowedHttpException $e) => $error(405, 'METHOD_NOT_ALLOWED', 'Method not allowed'));
         $exceptions->render(fn (UnsupportedMediaTypeHttpException $e) => $error(415, 'UNSUPPORTED_MEDIA_TYPE', 'Unsupported content type'));
-        $exceptions->render(function (HttpExceptionInterface $e) use ($error) {
+        $exceptions->render(function (HttpExceptionInterface $e, Request $request) use ($error) {
             $status = $e->getStatusCode();
+            // The panel and the creators' dashboard are web pages: a form whose session ran out (419) goes back to
+            // signing in, any other refusal shows Laravel's own page, never this API's JSON.
+            if ($request->is('admin', 'admin/*') && ! $request->expectsJson()) {
+                if ($status === 419) {
+                    return redirect()->route('panel.login')->with('error', 'صفحه مدتی باز مانده بود و نشست شما تمام شده بود؛ لطفاً دوباره وارد شوید.');
+                }
+
+                return null;
+            }
+            if ($request->is('dashboard', 'dashboard/*') && ! $request->expectsJson()) {
+                return $status === 419 ? redirect()->to('/dashboard')->with('error', 'نشست شما تمام شده بود؛ لطفاً دوباره امتحان کنید.') : null;
+            }
 
             return $status >= 500
                 ? $error(500, 'INTERNAL_ERROR', 'Something went wrong')

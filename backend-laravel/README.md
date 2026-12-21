@@ -116,10 +116,11 @@ tell the model to preview first and create only after you agree; then you can sa
 - **Phone**: `POST /v1/auth/phone/request {phone}` → SMS code; `POST /v1/auth/phone/verify {phone, code}` →
   tokens (the account is created on first use). Codes are 6 digits, valid 2 minutes, 5 attempts, 60 s between
   requests, 10 per number per day; stored only as an HMAC. `VARAGH_SMS_PROVIDER=LOG` prints codes to
-  `storage/logs/laravel.log` (development); `KAVENEGAR` sends real SMS and needs `VARAGH_KAVENEGAR_API_KEY`,
-  `VARAGH_KAVENEGAR_TEMPLATE` (an approved *verify lookup* template) and `VARAGH_SMS_PEPPER`.
-  *The Kavenegar client follows the provider's public documentation and is tested against a mocked gateway;
-  it has not been run against a live account — check it with your real key before launch.*
+  `storage/logs/laravel.log` (development); `SMSIR` (sms.ir) sends real SMS and needs `VARAGH_SMSIR_API_KEY`,
+  `VARAGH_SMSIR_TEMPLATE_ID` (the numeric id of an approved *verify* template whose text carries `#CODE#`) and
+  `VARAGH_SMS_PEPPER`; `KAVENEGAR` is the alternative (`VARAGH_KAVENEGAR_API_KEY`, `VARAGH_KAVENEGAR_TEMPLATE`).
+  *Both clients follow the providers' public documentation and are tested against a mocked gateway;
+  neither has been run against a live account — send one real code with your key before launch.*
 - **OpenID Connect**: `POST /v1/auth/oidc {provider, idToken, nonce?}`. The app signs the reader in at the
   provider and sends the ID token; the server verifies signature (keys discovered from the issuer), issuer,
   expiry, audience, verified e-mail and nonce. Configure providers as JSON:
@@ -189,7 +190,7 @@ Works on MySQL 5.7+/8, MariaDB 10.3+, PostgreSQL 14+ and SQLite; the test suite 
 5. Web server: document root `public/`. Raise the PHP upload limits to your largest book, e.g. in `php.ini`
    `upload_max_filesize=600M`, `post_max_size=620M`, `memory_limit=256M`, `max_execution_time=300`, and the same
    `client_max_body_size` in nginx. Books are streamed from disk in ranges; nothing is loaded into memory.
-6. Payments: set `VARAGH_ZARINPAL_ENABLED=true` and `VARAGH_ZARINPAL_MERCHANT_ID`; keep
+6. Payments: set `VARAGH_ZARINPAL_MERCHANT_ID` (Zarinpal switches itself on; `VARAGH_ZARINPAL_ENABLED=false` forces it off), then turn on the bank gateway in the panel («ورود و پرداخت»); keep
    `VARAGH_PAYMENT_SANDBOX_ENABLED=false`. Success is only ever decided by the server asking the gateway
    (never by the app or the browser redirect); the amount comes from the server-side price.
 7. First administrator: `php artisan varagh:bootstrap-admin <email> <password>` (or the `VARAGH_ADMIN_*` variables).

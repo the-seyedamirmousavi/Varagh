@@ -85,7 +85,7 @@ class ActivityController extends Controller
     /** Public profile of a reader (404 if private). */
     public function reader(string $username): JsonResponse
     {
-        return response()->json($this->social->reader(CurrentUser::requireId(), $username));
+        return response()->json($this->social->reader(CurrentUser::id(), $username));
     }
 
     public function follow(string $id): Response

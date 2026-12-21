@@ -36,6 +36,15 @@ abstract class TestCase extends BaseTestCase
             'varagh.storage.max_audio_bytes' => 1048576,
             'varagh.storage.max_cover_bytes' => 4096,
         ]);
+        // The money rules most tests were written for: a plain split, no conditions for gold recordings, five friends
+        // for 90 days. RevenueTest switches the rules of the panel's «مدل درآمد» on one by one.
+        config([
+            'varagh.accounting.creator_share_percent' => 50, 'varagh.accounting.low_usage_minutes' => 0,
+            'varagh.accounting.max_creator_share_percent' => 100, 'varagh.accounting.support_months' => 0, 'varagh.accounting.settle_day' => 4,
+            'varagh.voices.gold' => ['min_minutes' => 0, 'min_listeners' => 0, 'min_rating' => 0, 'min_votes' => 0, 'min_age_days' => 0, 'no_copyright_reports' => false, 'first_review' => false],
+            'varagh.referral.every' => 5, 'varagh.referral.reward_days' => 90, 'varagh.referral.invitee_days' => 0, 'varagh.referral.min_days' => 1,
+            'varagh.referral.max_reward_days' => 0, 'varagh.referral.paid_after_members' => 0, 'varagh.premium.price_lock' => false,
+        ]);
         $identity = new TestIdentity();
         $this->app->instance(SmsSender::class, $identity);
         $this->app->instance(OidcTokenVerifier::class, $identity);
@@ -70,6 +79,14 @@ abstract class TestCase extends BaseTestCase
             ->assertOk()->json();
 
         return new Session($body['user']['id'], $email, $body['accessToken'], $body['refreshToken']);
+    }
+
+    /** Switches business mode on (recording needs it), as the app's settings do. */
+    protected function businessOn(Session $s): Session
+    {
+        $this->putJson('/v1/me/business/enabled', ['enabled' => true], $this->h($s))->assertOk();
+
+        return $s;
     }
 
     /** Creates an ADMIN directly in the database (there is no API to self-promote) and signs in. */
@@ -129,12 +146,18 @@ abstract class TestCase extends BaseTestCase
         return UploadedFile::fake()->createWithContent($name, $content);
     }
 
-    protected function adminCreateBook(Session $admin, string $title, int $price): array
+    /** [$access] FREE or GOLD; a number is read as the price books used to have (above zero: gold). */
+    protected function adminCreateBook(Session $admin, string $title, int|string $access = 'FREE'): array
     {
         return $this->postJson('/v1/admin/books', [
             'title' => $title, 'author' => 'Author of '.$title, 'description' => 'Description of '.$title, 'language' => 'fa',
-            'pageCount' => 120, 'priceAmount' => $price, 'priceCurrency' => 'IRR', 'categories' => [], 'tags' => ['test'],
+            'pageCount' => 120, 'access' => self::access($access), 'categories' => [], 'tags' => ['test'],
         ], $this->h($admin))->assertCreated()->json();
+    }
+
+    protected static function access(int|string $access): string
+    {
+        return is_int($access) ? ($access > 0 ? 'GOLD' : 'FREE') : strtoupper($access);
     }
 
     protected function adminUploadPdf(Session $admin, string $bookId, string $bytes): array
@@ -164,9 +187,9 @@ abstract class TestCase extends BaseTestCase
     }
 
     /** A published book; pass null/0 to leave the PDF or the audiobook out. */
-    protected function publishedBook(Session $admin, string $title, int $price, ?string $pdf, int $audioTracks): array
+    protected function publishedBook(Session $admin, string $title, int|string $access, ?string $pdf, int $audioTracks): array
     {
-        $book = $this->adminCreateBook($admin, $title, $price);
+        $book = $this->adminCreateBook($admin, $title, $access);
         $id = $book['id'];
         if ($pdf !== null) {
             $this->adminUploadPdf($admin, $id, $pdf);
@@ -182,50 +205,12 @@ abstract class TestCase extends BaseTestCase
         return $this->getJson("/v1/admin/books/{$id}", $this->h($admin))->assertOk()->json();
     }
 
-    // ---------------------------------------------------------------- purchase flow through the sandbox gateway
+    // ---------------------------------------------------------------- a book a reader already has
 
-    protected function buyThroughSandbox(Session $user, string $bookId): string
+    /** Gives [$user] the book as an admin does (books are not sold any more; earlier purchases are kept this way). */
+    protected function giveBook(Session $user, string $bookId): void
     {
-        $orderId = $this->createOrder($user, $bookId)['id'];
-        $this->payOrder($user, $orderId);
-
-        return $orderId;
-    }
-
-    protected function createOrder(Session $user, string $bookId): array
-    {
-        return $this->postJson('/v1/orders', ['bookId' => $bookId], $this->h($user))->assertSuccessful()->json();
-    }
-
-    /** Starts a payment and returns the gateway reference (the part of paymentUrl after /pay/). */
-    protected function startPayment(Session $user, string $orderId): string
-    {
-        $url = $this->postJson("/v1/orders/{$orderId}/payments", [], $this->h($user))->assertOk()->json('paymentUrl');
-
-        return substr($url, strrpos($url, '/') + 1);
-    }
-
-    /** The user presses "Pay" on the gateway page; returns the callback path + query the browser is sent to. */
-    protected function payAtGateway(string $reference): string
-    {
-        $location = $this->post("/v1/payments/sandbox/pay/{$reference}/complete", ['result' => 'pay'])
-            ->assertStatus(303)->headers->get('Location');
-
-        return parse_url($location, PHP_URL_PATH).'?'.parse_url($location, PHP_URL_QUERY);
-    }
-
-    /** Start, pay at the gateway and let the browser hit the callback. Returns the gateway reference. */
-    protected function payOrder(Session $user, string $orderId): string
-    {
-        $reference = $this->startPayment($user, $orderId);
-        $this->get($this->payAtGateway($reference))->assertOk();
-
-        return $reference;
-    }
-
-    protected function orderStatus(Session $user, string $orderId): string
-    {
-        return $this->getJson("/v1/orders/{$orderId}", $this->h($user))->assertOk()->json('status');
+        app(\App\Services\Commerce\EntitlementService::class)->grant($user->userId, $bookId, null, 'ADMIN_GRANT');
     }
 
     protected function rows(string $table, array $where): int

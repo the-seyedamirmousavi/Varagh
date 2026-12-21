@@ -51,8 +51,8 @@ class UserService
             }
             $user->display_name = $v;
         }
-        if (isset($patch['bio']) && is_string($patch['bio'])) {
-            $v = trim($patch['bio']);
+        if (array_key_exists('bio', $patch) && ($patch['bio'] === null || is_string($patch['bio']))) {
+            $v = trim($patch['bio'] ?? '');
             if (mb_strlen($v) > 160) {
                 throw ApiException::invalid('BIO_TOO_LONG', 'Bio is at most 160 characters');
             }
@@ -68,9 +68,8 @@ class UserService
             }
             $user->username = $v;
         }
-        if (array_key_exists('isPublic', $patch) && is_bool($patch['isPublic'])) {
-            $user->is_public = $patch['isPublic'];
-        }
+        // "isPublic" from older apps is ignored: every reader's page is public.
+        $user->is_public = true;
         if (array_key_exists('currentlyReadingBookId', $patch)) {
             if ($patch['currentlyReadingBookId'] === null) {
                 $user->currently_reading_book_id = null;

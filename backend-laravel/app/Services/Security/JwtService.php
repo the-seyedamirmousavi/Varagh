@@ -58,10 +58,10 @@ class JwtService
      * @return array{sub: string, roles: list<string>}|null null for anything that is not a valid, unexpired
      *                                                      token issued by this server
      */
-    public function verify(string $token): ?array
+    public function verify(string $token, int $leewaySeconds = 30): ?array
     {
         try {
-            JWT::$leeway = 30;
+            JWT::$leeway = max(0, $leewaySeconds);
             $claims = (array) JWT::decode($token, new Key($this->secret, 'HS256'));
         } catch (Throwable) {
             return null;

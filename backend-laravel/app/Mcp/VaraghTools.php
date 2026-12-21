@@ -4,70 +4,65 @@ namespace App\Mcp;
 
 use App\Models\Book;
 use App\Models\Category;
+use App\Services\Admin\AdminBookService;
 use App\Services\Analytics\AnalyticsReading;
 use App\Services\Analytics\AnalyticsService;
-use App\Services\Commerce\DiscountService;
+use App\Services\Diagnostics\ApiLog;
+use App\Support\LocalTime;
 use App\Support\ApiException;
 use App\Support\CurrentUser;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
 
 /**
- * The tools the MCP server offers: enough of the store to reason about (books, categories, usage) and the full
- * life of a discount (preview, create, change, switch on/off, delete, see who used it).
+ * The tools the MCP server offers: enough of the store to reason about (books, categories, usage, gold views) and
+ * who may read each book: everyone (FREE) or gold members only (GOLD). Books are not sold, so there are no prices.
  */
 class VaraghTools
 {
-    public function __construct(private readonly DiscountService $discounts, private readonly AnalyticsService $analytics)
+    public function __construct(private readonly AnalyticsService $analytics, private readonly AdminBookService $books)
     {
     }
 
     /** @return list<array{name: string, description: string, inputSchema: array}> */
     public function definitions(): array
     {
-        $id = ['type' => 'string', 'description' => 'Discount id (from list_discounts / create_discount).'];
-        $spec = [
-            'name' => ['type' => 'string', 'description' => 'Short name shown to readers, e.g. "تخفیف شب یلدا".'],
-            'occasion' => ['type' => 'string', 'description' => 'The event it is for, e.g. "شب یلدا", "نوروز" (optional).'],
-            'description' => ['type' => 'string', 'description' => 'Notes for the admin (optional).'],
-            'percent' => ['type' => 'integer', 'minimum' => 1, 'maximum' => 100, 'description' => 'Percent off. 100 = the books become free for the people it covers.'],
-            'scope' => ['type' => 'string', 'enum' => ['all', 'categories', 'books'], 'description' => 'Which books: all paid books, some categories, or a list of books.'],
-            'categories' => ['type' => 'array', 'items' => ['type' => 'string'], 'description' => 'Category slugs (see list_categories), with scope=categories.'],
-            'bookIds' => ['type' => 'array', 'items' => ['type' => 'string'], 'description' => 'Book ids (see search_books), with scope=books.'],
-            'audience' => ['type' => 'string', 'enum' => ['everyone', 'first_installs'], 'description' => 'everyone, or only the first N installations of the app counted from startsAt.'],
-            'firstInstalls' => ['type' => 'integer', 'minimum' => 1, 'description' => 'With audience=first_installs: how many installations (e.g. 100).'],
-            'installWindowDays' => ['type' => 'integer', 'minimum' => 1, 'description' => 'With audience=first_installs: the discount lasts this many days after each one installed (e.g. 30 for "for a month").'],
-            'maxRedemptions' => ['type' => 'integer', 'minimum' => 1, 'description' => 'Only the first N people who use it (e.g. "the first 100 people").'],
-            'startsAt' => ['type' => 'string', 'description' => 'Start, Tehran time: "2026-12-21" or "2026-12-21 18:00" (default: now).'],
-            'endsAt' => ['type' => 'string', 'description' => 'End, Tehran time (a bare date means the end of that day). Omit for no end.'],
-            'active' => ['type' => 'boolean', 'description' => 'Default true.'],
-        ];
-
         return [
-            ['name' => 'store_overview', 'description' => 'Start here: current Tehran time, store size, categories with book counts, running discounts and install numbers.',
+            ['name' => 'create_ai_profile', 'description' => 'Create a visibly AI-labeled account using the actual creation date. Only do this on an explicit admin request.',
+                'inputSchema' => ['type' => 'object', 'required' => ['username', 'name'], 'properties' => [
+                    'username' => ['type' => 'string'], 'name' => ['type' => 'string'], 'bio' => ['type' => 'string']]]],
+            ['name' => 'configure_ai_profile', 'description' => 'On explicit admin request, configure the name, biography, skill and optional base64 JPEG avatar of a labeled AI account.',
+                'inputSchema' => ['type' => 'object', 'required' => ['profileId', 'name', 'bio', 'skill'], 'properties' => [
+                    'profileId' => ['type' => 'string'], 'name' => ['type' => 'string'], 'bio' => ['type' => 'string'],
+                    'skill' => ['type' => 'string', 'enum' => ['book_context']], 'avatar' => ['type' => 'string']]]],
+            ['name' => 'ai_profile_action', 'description' => 'On explicit admin request, act as a labeled AI profile. Use book_note for factual, spoiler-free book context without a rating. Use real identifiers from Varagh.',
+                'inputSchema' => ['type' => 'object', 'required' => ['profileId', 'action', 'targetId'], 'properties' => [
+                    'profileId' => ['type' => 'string'], 'targetId' => ['type' => 'string'],
+                    'action' => ['type' => 'string', 'enum' => ['follow', 'book_review', 'book_note', 'voice_comment', 'voice_replies']],
+                    'body' => ['type' => 'string'], 'stars' => ['type' => 'integer'], 'parentId' => ['type' => 'string']]]],
+            ['name' => 'store_overview', 'description' => 'Start here: current Tehran time, how many books are free for everyone and how many for gold members only, categories, installs.',
                 'inputSchema' => ['type' => 'object', 'properties' => new \stdClass()]],
             ['name' => 'list_categories', 'description' => 'All categories (slug, Persian and English name, number of published books).',
                 'inputSchema' => ['type' => 'object', 'properties' => new \stdClass()]],
-            ['name' => 'search_books', 'description' => 'Published books by title/author text and/or category; returns ids for scope=books.',
-                'inputSchema' => ['type' => 'object', 'properties' => [
-                    'query' => ['type' => 'string'], 'category' => ['type' => 'string', 'description' => 'Category slug'],
-                    'priced' => ['type' => 'string', 'enum' => ['any', 'free', 'paid']], 'limit' => ['type' => 'integer', 'minimum' => 1, 'maximum' => 50]]]],
-            ['name' => 'list_discounts', 'description' => 'Discounts with their status (RUNNING, SCHEDULED, ENDED, OFF), conditions in Persian and how many people used them.',
-                'inputSchema' => ['type' => 'object', 'properties' => ['include_inactive' => ['type' => 'boolean', 'description' => 'Default true.']]]],
-            ['name' => 'preview_discount', 'description' => 'Checks a discount and describes it (in Persian) with the books it reaches, WITHOUT saving. Use before create_discount and show the summary to the user.',
-                'inputSchema' => ['type' => 'object', 'properties' => $spec, 'required' => ['name', 'percent']]],
-            ['name' => 'create_discount', 'description' => 'Creates (and by default switches on) a discount. Same fields as preview_discount.',
-                'inputSchema' => ['type' => 'object', 'properties' => $spec, 'required' => ['name', 'percent']]],
-            ['name' => 'update_discount', 'description' => 'Changes some fields of a discount; fields you leave out stay as they are.',
-                'inputSchema' => ['type' => 'object', 'properties' => ['id' => $id] + $spec, 'required' => ['id']]],
-            ['name' => 'set_discount_active', 'description' => 'Switches a discount on or off.',
-                'inputSchema' => ['type' => 'object', 'properties' => ['id' => $id, 'active' => ['type' => 'boolean']], 'required' => ['id', 'active']]],
-            ['name' => 'delete_discount', 'description' => 'Deletes a discount and its usage records (prefer set_discount_active=false to keep the history).',
-                'inputSchema' => ['type' => 'object', 'properties' => ['id' => $id], 'required' => ['id']]],
-            ['name' => 'discount_uses', 'description' => 'Who used a discount on which book (newest first).',
-                'inputSchema' => ['type' => 'object', 'properties' => ['id' => $id, 'limit' => ['type' => 'integer', 'minimum' => 1, 'maximum' => 500]], 'required' => ['id']]],
+            ['name' => 'search_books', 'description' => 'Published books by title/author text and/or category, with who may read them; returns ids for set_book_access.',
+                'inputSchema' => ['type' => 'object', 'properties' => ['query' => ['type' => 'string'], 'category' => ['type' => 'string', 'description' => 'category slug'],
+                    'access' => ['type' => 'string', 'enum' => ['any', 'free', 'gold']], 'limit' => ['type' => 'integer', 'minimum' => 1, 'maximum' => 50]]]],
+            ['name' => 'set_book_access', 'description' => 'Makes books free for everyone (FREE) or for gold members only (GOLD). Show the titles to the user and ask before calling.',
+                'inputSchema' => ['type' => 'object', 'required' => ['bookIds', 'access'], 'properties' => [
+                    'bookIds' => ['type' => 'array', 'items' => ['type' => 'string'], 'maxItems' => 500], 'access' => ['type' => 'string', 'enum' => ['FREE', 'GOLD']]]]],
+            ['name' => 'gold_views', 'description' => 'The most read and listened gold content this month (or a given month, YYYY-MM): minutes gold members spent on each title.',
+                'inputSchema' => ['type' => 'object', 'properties' => ['month' => ['type' => 'string', 'description' => 'e.g. 2026-10; default this month'],
+                    'limit' => ['type' => 'integer', 'minimum' => 1, 'maximum' => 50]]]],
             ['name' => 'usage_summary', 'description' => 'App usage for the last N days: installs, active devices, opens and reading minutes.',
                 'inputSchema' => ['type' => 'object', 'properties' => ['days' => ['type' => 'integer', 'minimum' => 1, 'maximum' => 365]]]],
+            ['name' => 'request_log', 'description' => 'For finding out why something fails on the server: the newest API requests (errors only by default) with status, '
+                .'error code and message, user, app version, and for uploads the files, PHP upload errors and limits; plus this host\'s PHP upload limits. '
+                .'Never contains tokens, passwords or bodies.',
+                'inputSchema' => ['type' => 'object', 'properties' => [
+                    'errorsOnly' => ['type' => 'boolean', 'description' => 'default true'],
+                    'renewals' => ['type' => 'boolean', 'description' => 'include the routine 401 TOKEN_EXPIRED answers (the app renews its token and retries); default false'],
+                    'path' => ['type' => 'string', 'description' => 'part of the path, e.g. chapters'],
+                    'limit' => ['type' => 'integer', 'minimum' => 1, 'maximum' => 100]]]],
         ];
     }
 
@@ -81,45 +76,50 @@ class VaraghTools
         $admin = CurrentUser::requireId();
 
         return match ($name) {
+            'create_ai_profile' => ['id' => app(\App\Services\Identity\AiProfiles::class)->create($admin, $a)->id],
+            'ai_profile_action' => app(\App\Services\Identity\AiProfiles::class)->act($admin, $a),
+            'configure_ai_profile' => app(\App\Services\Identity\AiProfiles::class)->configure($admin, $a),
             'store_overview' => $this->overview(),
             'list_categories' => ['categories' => $this->categories()],
             'search_books' => ['books' => $this->searchBooks($a)],
-            'list_discounts' => ['discounts' => $this->discounts->list((bool) ($a['include_inactive'] ?? true))],
-            'preview_discount' => $this->discounts->preview($a),
-            'create_discount' => ['created' => $this->discounts->view($this->discounts->create($admin, $a, 'MCP'))],
-            'update_discount' => ['updated' => $this->discounts->view($this->discounts->update($admin, (string) ($a['id'] ?? ''), array_diff_key($a, ['id' => 1])))],
-            'set_discount_active' => ['discount' => $this->discounts->view($this->discounts->setActive($admin, (string) ($a['id'] ?? ''), (bool) ($a['active'] ?? false)))],
-            'delete_discount' => $this->delete($admin, (string) ($a['id'] ?? '')),
-            'discount_uses' => ['uses' => $this->discounts->uses((string) ($a['id'] ?? ''), min(max((int) ($a['limit'] ?? 100), 1), 500))],
+            'set_book_access' => ['changed' => $this->books->setAccess($admin, array_map('strtolower', array_map('strval', (array) ($a['bookIds'] ?? []))), (string) ($a['access'] ?? ''))],
+            'gold_views' => ['month' => $month = (string) ($a['month'] ?? Carbon::now(LocalTime::zone())->format('Y-m')),
+                'titles' => self::goldViews($month, min(max((int) ($a['limit'] ?? 15), 1), 50))],
             'usage_summary' => $this->usage((int) ($a['days'] ?? 30)),
+            'request_log' => $this->requestLog($a),
             default => throw ApiException::notFound('UNKNOWN_TOOL', "Unknown tool {$name}"),
         };
     }
 
-    private function delete(string $admin, string $id): array
+    private function requestLog(array $a): array
     {
-        $this->discounts->delete($admin, $id);
+        $rows = ApiLog::recent((bool) ($a['errorsOnly'] ?? true), (string) ($a['path'] ?? ''), min(max((int) ($a['limit'] ?? 30), 1), 100), (bool) ($a['renewals'] ?? false));
+        $tz = LocalTime::zone();
 
-        return ['deleted' => $id];
+        return [
+            'php' => ApiLog::phpLimits(),
+            'logging' => (string) config('varagh.diagnostics.api_log', 'all'),
+            'requests' => array_map(fn ($r) => array_filter([
+                'at' => Carbon::parse($r->created_at)->setTimezone($tz)->format('Y-m-d H:i:s'),
+                'request' => $r->method.' '.$r->path, 'status' => (int) $r->status, 'ms' => (int) $r->duration_ms,
+                'error' => $r->error_code, 'message' => $r->error_message, 'user' => $r->user_id ? substr($r->user_id, 0, 8) : null,
+                'app' => $r->client, 'detail' => $r->detail ? json_decode($r->detail, true) : null,
+            ], fn ($v) => $v !== null), $rows),
+        ];
     }
 
     private function overview(): array
     {
-        $tz = DiscountService::timezone();
+        $tz = LocalTime::zone();
         $published = Book::where('origin', 'CATALOG')->where('status', 'PUBLISHED');
 
         return [
             'now' => Carbon::now($tz)->format('Y-m-d H:i').' ('.$tz.')',
-            'books' => ['published' => (clone $published)->count(), 'paid' => (clone $published)->where('price_amount', '>', 0)->count(), 'free' => (clone $published)->where('price_amount', 0)->count()],
+            'books' => ['published' => (clone $published)->count(), 'free' => (clone $published)->where('access', 'FREE')->count(), 'gold' => (clone $published)->where('access', 'GOLD')->count()],
             'categories' => $this->categories(),
-            'runningDiscounts' => array_values(array_map(fn ($d) => ['id' => $d['id'], 'name' => $d['name'], 'summary' => $d['summary'], 'people' => $d['people']],
-                array_filter($this->discounts->list(false), fn ($d) => $d['status'] === 'RUNNING'))),
             'installs' => ['total' => DB::table('analytics_installs')->count(),
                 'last7Days' => DB::table('analytics_installs')->where('first_seen_at', '>=', Carbon::now('UTC')->subDays(7)->format('Y-m-d H:i:s.u'))->count()],
-            'notes' => [
-                'This app version has no accounts: readers cannot pay, so only 100% discounts (free) are usable in the app right now; smaller discounts are shown as a lower price but buying says "coming soon".',
-                '"the first N people" = maxRedemptions; "the first N installs" = audience first_installs + firstInstalls; "for a month after install" = installWindowDays 30.',
-            ],
+            'notes' => ['Books are not sold: each is free for everyone or for gold members only. Gold comes from inviting friends, the panel or a welcome gift.'],
         ];
     }
 
@@ -141,15 +141,30 @@ class VaraghTools
         if (($cat = trim((string) ($a['category'] ?? ''))) !== '') {
             $q->whereHas('categories', fn ($c) => $c->where('slug', $cat));
         }
-        match ($a['priced'] ?? 'any') {
-            'free' => $q->where('price_amount', 0),
-            'paid' => $q->where('price_amount', '>', 0),
+        match ($a['access'] ?? 'any') {
+            'free' => $q->where('access', 'FREE'),
+            'gold' => $q->where('access', 'GOLD'),
             default => null,
         };
 
         return $q->orderBy('title')->limit(min(max((int) ($a['limit'] ?? 20), 1), 50))->get()->map(fn (Book $b) => [
-            'id' => $b->id, 'title' => $b->title, 'author' => $b->author, 'price' => (int) $b->price_amount, 'currency' => $b->price_currency,
-            'categories' => $b->categories->pluck('slug')->all(),
+            'id' => $b->id, 'title' => $b->title, 'author' => $b->author, 'access' => $b->access, 'categories' => $b->categories->pluck('slug')->all(),
+        ])->all();
+    }
+
+    /** Gold content by the minutes gold members spent on it in [$month] (books, audiobooks, readers' recordings). */
+    public static function goldViews(string $month, int $limit): array
+    {
+        $rows = DB::table('listening_minutes')->where('month', $month)->where('paid', true)
+            ->select('target_type', 'target_id', DB::raw('sum(ms) as ms'), DB::raw('count(distinct reader) as readers'))
+            ->groupBy('target_type', 'target_id')->orderByDesc('ms')->limit($limit)->get();
+        $books = DB::table('books')->whereIn('id', $rows->where('target_type', 'BOOK')->pluck('target_id'))->pluck('title', 'id');
+        $voices = DB::table('voice_works')->whereIn('id', $rows->where('target_type', 'VOICE')->pluck('target_id'))->pluck('title', 'id');
+
+        return $rows->map(fn ($r) => [
+            'type' => $r->target_type === 'BOOK' ? 'book' : 'recording', 'id' => $r->target_id,
+            'title' => ($r->target_type === 'BOOK' ? $books : $voices)->get($r->target_id) ?? '—',
+            'goldMinutes' => intdiv((int) $r->ms, 60_000), 'goldReaders' => (int) $r->readers,
         ])->all();
     }
 

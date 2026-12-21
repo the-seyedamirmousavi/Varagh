@@ -33,7 +33,7 @@ class AnalyticsController extends Controller
             'platform' => ['nullable', 'string', 'max:16'],
             'osVersion' => ['nullable', 'string', 'max:32'],
             'deviceModel' => ['nullable', 'string', 'max:64'],
-            'locale' => ['nullable', 'string', 'max:16'],
+            'locale' => ['nullable', 'string', 'max:255'],
             'events' => ['required', 'array', 'min:1', 'max:100'],
             'events.*.eventId' => ['required', 'uuid'],
             'events.*.name' => ['required', 'string', 'regex:/^[a-z0-9_.]{2,48}$/'],

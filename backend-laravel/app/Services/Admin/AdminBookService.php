@@ -6,8 +6,11 @@ use App\Support\Sql;
 use App\Models\AudioTrack;
 use App\Models\Book;
 use App\Models\BookAsset;
+use App\Models\BookEdition;
+use App\Models\BookPoster;
 use App\Models\Category;
 use App\Services\AuditService;
+use App\Services\Catalog\CatalogService;
 use App\Services\Storage\StorageService;
 use App\Support\ApiException;
 use App\Support\Util;
@@ -46,7 +49,7 @@ class AdminBookService
             $this->applyRelations($book, $request);
             $this->guardPublishedHasContent($book);
             $this->touch($book);
-            $this->audit->admin($adminId, 'BOOK_UPDATED', 'Book', $id, "price={$book->price_amount} {$book->price_currency}");
+            $this->audit->admin($adminId, 'BOOK_UPDATED', 'Book', $id, "access={$book->access}");
 
             return $this->view($book->refresh());
         });
@@ -72,17 +75,74 @@ class AdminBookService
                     ->orWhereRaw("lower(coalesce(author, '')) like ? ".Sql::likeEscape(), [$like]);
             });
         }
-        $query->orderByDesc('updated_at')->orderBy('id');
+        CatalogService::storeOrder($query, 'RECENT'); // the admin sees books in the order readers see them
         $total = (clone $query)->count();
 
         return Util::page($query->forPage($page + 1, $size)->get()->map(fn (Book $b) => $this->view($b))->all(), $page, $size, $total);
+    }
+
+    /**
+     * Moves a catalog book in the store order: to the very top, or one place up or down (a swap with its neighbour).
+     * The first move gives every catalog book a place (1..N in the current store order) so swaps are well defined.
+     * The book's version is not bumped: its content did not change.
+     *
+     * @return array{id: string, title: string, position: int, moved: bool}
+     */
+    public function move(string $id, string $direction, ?string $adminId = null): array
+    {
+        if (! in_array($direction, ['top', 'up', 'down'], true)) {
+            throw ApiException::invalid('INVALID_DIRECTION', 'direction must be top, up or down');
+        }
+        $book = $this->require($id);
+
+        return DB::transaction(function () use ($book, $direction, $adminId) {
+            $rows = CatalogService::storeOrder(Book::where('origin', 'CATALOG')->lockForUpdate(), 'RECENT')
+                ->get(['id', 'sort_order'])->all();
+            if (collect($rows)->contains(fn (Book $b) => $b->sort_order === null)) {
+                foreach ($rows as $i => $row) {
+                    DB::table('books')->where('id', $row->id)->update(['sort_order' => $i + 1]);
+                    $row->sort_order = $i + 1;
+                }
+            }
+            $ids = array_map(fn (Book $b) => $b->id, $rows);
+            $index = array_search($book->id, $ids, true);
+            $moved = false;
+            if ($direction === 'top') {
+                if ($index > 0) {
+                    $min = min(array_map(fn (Book $b) => (int) $b->sort_order, $rows));
+                    DB::table('books')->where('id', $book->id)->update(['sort_order' => $min - 1]);
+                    array_splice($ids, $index, 1);
+                    array_unshift($ids, $book->id);
+                    $moved = true;
+                }
+            } else {
+                $other = $direction === 'up' ? $index - 1 : $index + 1;
+                if ($other >= 0 && $other < count($rows)) {
+                    $mine = $rows[$index]->sort_order;
+                    $theirs = $rows[$other]->sort_order;
+                    if ($mine === $theirs) { // an equal place (set by hand elsewhere) cannot be swapped; step past it
+                        $theirs = $direction === 'up' ? $mine - 1 : $mine + 1;
+                    }
+                    DB::table('books')->where('id', $book->id)->update(['sort_order' => $theirs]);
+                    DB::table('books')->where('id', $rows[$other]->id)->update(['sort_order' => $mine]);
+                    [$ids[$index], $ids[$other]] = [$ids[$other], $ids[$index]];
+                    $moved = true;
+                }
+            }
+            $position = array_search($book->id, $ids, true) + 1;
+            if ($moved && $adminId !== null) {
+                $this->audit->admin($adminId, 'BOOK_MOVED', 'Book', $book->id, "direction={$direction} position={$position}");
+            }
+
+            return ['id' => $book->id, 'title' => $book->title, 'position' => $position, 'moved' => $moved];
+        });
     }
 
     public function publish(string $adminId, string $id): array
     {
         return DB::transaction(function () use ($adminId, $id) {
             $book = $this->require($id);
-            if (! $book->has_pdf && ! $book->audiobookAvailable()) {
+            if (! $this->hasPublishableContent($book)) {
                 throw ApiException::conflict('BOOK_HAS_NO_CONTENT',
                     'Upload a PDF or enable an audiobook with at least one track before publishing');
             }
@@ -141,6 +201,10 @@ class AdminBookService
             }
             $keys = BookAsset::where('book_id', $id)->pluck('storage_key')->all();
             $keys = array_merge($keys, AudioTrack::where('book_id', $id)->pluck('storage_key')->all());
+            $editions = BookEdition::where('book_id', $id)->get(['storage_key', 'cover_storage_key']);
+            $keys = array_merge($keys, $editions->pluck('storage_key')->all(),
+                $editions->pluck('cover_storage_key')->filter()->all());
+            $keys = array_merge($keys, BookPoster::where('book_id', $id)->pluck('storage_key')->all());
             $book->delete();
             $this->audit->admin($adminId, 'BOOK_DELETED', 'Book', $id, 'title='.$book->title);
 
@@ -152,44 +216,30 @@ class AdminBookService
     }
 
     /**
-     * Prices several books at once. mode SET gives them all [$amount]; FREE makes them free; PERCENT raises
-     * (positive) or lowers (negative) each current price by [$percent]. Open orders at the old price are
-     * replaced the next time the reader asks to buy, so nobody can pay a price that no longer exists.
+     * Makes several books free for everyone (FREE) or for gold members only (GOLD).
      *
      * @param  list<string>  $ids
-     * @return list<array{id: string, title: string, priceAmount: int, priceCurrency: string}>
+     * @return list<array{id: string, title: string, access: string}>
      */
-    public function setPrices(string $adminId, array $ids, string $mode, ?int $amount, ?float $percent, ?string $currency): array
+    public function setAccess(string $adminId, array $ids, string $access): array
     {
+        $access = strtoupper($access);
         if ($ids === []) {
             throw ApiException::invalid('NO_BOOKS', 'Choose at least one book');
         }
-        if ($mode === 'SET' && ($amount === null || $amount < 0)) {
-            throw ApiException::invalid('INVALID_PRICE', 'Enter a price of zero or more');
-        }
-        if ($mode === 'PERCENT' && ($percent === null || $percent <= -100 || $percent > 1000)) {
-            throw ApiException::invalid('INVALID_PERCENT', 'The change must be more than -100% and at most 1000%');
-        }
-        if (! in_array($mode, ['SET', 'FREE', 'PERCENT'], true)) {
-            throw ApiException::invalid('INVALID_MODE', 'Unknown pricing mode');
+        if (! in_array($access, ['FREE', 'GOLD'], true)) {
+            throw ApiException::invalid('INVALID_ACCESS', 'access must be FREE or GOLD');
         }
 
-        return DB::transaction(function () use ($adminId, $ids, $mode, $amount, $percent, $currency) {
+        return DB::transaction(function () use ($adminId, $ids, $access) {
             $changed = [];
             foreach (array_values(array_unique($ids)) as $id) {
                 $book = $this->require($id);
-                $book->price_amount = match ($mode) {
-                    'FREE' => 0,
-                    'SET' => (int) $amount,
-                    default => max(0, (int) round($book->price_amount * (1 + $percent / 100))),
-                };
-                if ($currency !== null && $currency !== '') {
-                    $book->price_currency = $currency;
-                }
+                $book->access = $access;
                 $this->touch($book);
-                $changed[] = ['id' => $book->id, 'title' => $book->title, 'priceAmount' => (int) $book->price_amount, 'priceCurrency' => $book->price_currency];
+                $changed[] = ['id' => $book->id, 'title' => $book->title, 'access' => $access];
             }
-            $this->audit->admin($adminId, 'BOOKS_REPRICED', 'Book', null, "mode={$mode} count=".count($changed));
+            $this->audit->admin($adminId, 'BOOKS_ACCESS_SET', 'Book', null, "access={$access} count=".count($changed));
 
             return $changed;
         });
@@ -275,9 +325,17 @@ class AdminBookService
         } elseif ($creating) {
             $book->language = 'fa';
         }
+        if (array_key_exists('gutenbergId', $r)) {
+            $book->gutenberg_id = $r['gutenbergId'];
+        }
         $book->page_count = $r['pageCount'] ?? null;
-        $book->price_amount = (int) $r['priceAmount'];
-        $book->price_currency = $r['priceCurrency'] ?? ($creating ? config('varagh.store.default_currency') : $book->price_currency);
+        if (array_key_exists('access', $r) || $creating) {
+            $access = strtoupper((string) ($r['access'] ?? 'FREE'));
+            if (! in_array($access, ['FREE', 'GOLD'], true)) {
+                throw ApiException::invalid('INVALID_ACCESS', 'access must be FREE or GOLD');
+            }
+            $book->access = $access;
+        }
         if (isset($r['featured'])) {
             $book->featured = (bool) $r['featured'];
         }
@@ -308,10 +366,16 @@ class AdminBookService
         }
     }
 
-    /** A published book must keep something to sell. */
+    private function hasPublishableContent(Book $book): bool
+    {
+        return $book->has_pdf || $book->audiobookAvailable()
+            || BookEdition::where('book_id', $book->id)->whereNotNull('storage_key')->where('storage_key', '<>', '')->exists();
+    }
+
+    /** A published book must retain readable or playable content. */
     private function guardPublishedHasContent(Book $book): void
     {
-        if ($book->status === 'PUBLISHED' && ! $book->has_pdf && ! $book->audiobookAvailable()) {
+        if ($book->status === 'PUBLISHED' && ! $this->hasPublishableContent($book)) {
             throw ApiException::conflict('BOOK_WOULD_HAVE_NO_CONTENT',
                 'A published book needs a PDF or an available audiobook; unpublish it first');
         }
@@ -327,17 +391,25 @@ class AdminBookService
             'chapters' => $t->chapters->map(fn ($c) => ['title' => $c->title, 'startMs' => (int) $c->start_ms])->all(),
         ])->all();
         $categories = $b->categories->pluck('slug')->sort()->values()->all();
+        $editions = BookEdition::where('book_id', $b->id)->orderBy('language')->get()->map(fn (BookEdition $e) => Util::compact([
+            'language' => $e->language, 'title' => $e->title, 'pageCount' => $e->page_count,
+            'sizeBytes' => (int) $e->size_bytes, 'sha256' => $e->sha256, 'version' => (int) $e->version,
+        ]))->all();
 
         return Util::compact([
             'id' => $b->id,
             'title' => $b->title,
             'author' => $b->author,
             'description' => $b->description,
+            'localizedDescriptions' => (object) ($b->localized_descriptions ?? []),
+            'studioProcessSignatures' => array_values($b->studio_process_signatures ?? []),
             'language' => $b->language,
             'pageCount' => $b->page_count,
+            'sourceLanguages' => $b->source_languages ?? [],
+            'editionNumber' => (int) $b->edition_number,
+            'gutenbergId' => $b->gutenberg_id === null ? null : (int) $b->gutenberg_id,
             'status' => $b->status,
-            'priceAmount' => (int) $b->price_amount,
-            'priceCurrency' => $b->price_currency,
+            'access' => $b->access ?? 'FREE',
             'featured' => (bool) $b->featured,
             'audiobookEnabled' => (bool) $b->audiobook_enabled,
             'audiobookAvailable' => $b->audiobookAvailable(),
@@ -354,6 +426,9 @@ class AdminBookService
             'version' => (int) $b->version,
             'pdf' => $pdf === null ? null : ['sizeBytes' => (int) $pdf->size_bytes, 'sha256' => $pdf->sha256, 'contentType' => $pdf->content_type, 'version' => (int) $pdf->version],
             'tracks' => $tracks,
+            'editions' => $editions,
+            'posters' => BookPoster::where('book_id', $b->id)->orderBy('language')->get()
+                ->map(fn (BookPoster $p) => ['language' => $p->language, 'version' => (int) $p->version, 'sizeBytes' => (int) $p->size_bytes])->all(),
         ]);
     }
 
