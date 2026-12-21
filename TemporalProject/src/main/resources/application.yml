@@ -1,0 +1,51 @@
+spring:
+  servlet:
+    multipart:
+      max-file-size: 20MB
+      max-request-size: 21MB
+  application:
+    name: varagh-worker
+
+  main:
+    web-application-type: servlet
+    keep-alive: true
+
+  task:
+    scheduling:
+      pool:
+        size: 2
+      thread-name-prefix: scheduler-
+
+worker:
+  api:
+    base-url: ${VARAGH_SERVER_URL:https://varagh.m-id.ir}
+    tasks-url: ${VARAGH_TASKS_URL:${worker.api.base-url}/v1/publish/studio-automatic/claim}
+    token: ${VARAGH_DEVELOPER_TOKEN:}
+
+  capacity: 10
+  concurrency: 4
+  polling-interval: 10000
+  test-auto-approve: false
+  translation:
+    concurrency: 2
+    global-limit: 4
+    target-input-tokens: 2500
+    max-input-tokens: 4000
+    previous-context-tokens: 200
+    next-context-tokens: 100
+    context-window: 32768
+    output-percent: 250
+    analysis-samples: 8
+
+logging:
+  file:
+    name: logs/varagh-worker.log
+  logback:
+    rollingpolicy:
+      max-file-size: 10MB
+      max-history: 7
+      total-size-cap: 100MB
+
+server:
+  address: 127.0.0.1
+  port: 8088

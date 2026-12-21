@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Default resources are Persian (fa), the primary language of Varagh. English lives in values-en. -->
+<resources xmlns:tools="http://schemas.android.com/tools" tools:locale="fa">
+    <string name="app_name">ورق</string>
+    <string name="nav_library">کتابخانه</string>
+    <string name="nav_history">تاریخچه</string>
+    <string name="nav_store">فروشگاه</string>
+    <string name="nav_voices">پادکست</string>
+    <string name="nav_social">کتاب‌خوان‌ها</string>
+    <string name="nav_profile">نمایه</string>
+    <string name="nav_settings">تنظیمات</string>
+    <string name="celebrate_finished_title">تبریک! «%1$s» تمام شد</string>
+    <string name="celebrate_finished_subtitle">یک کتاب دیگر به قفسهٔ خوانده‌هایت اضافه شد. دوست داری با بقیه هم قسمتش کنی؟</string>
+    <string name="celebrate_streak_title">زنجیرهٔ %1$s روزه! 🔥</string>
+    <string name="celebrate_streak_subtitle">%1$s روز پشت سر هم خواندی. همین‌طور ادامه بده.</string>
+    <string name="card_finished_eyebrow">این کتاب را تمام کردم</string>
+    <string name="card_finished_stats">در %1$s روز، با %2$s مطالعه</string>
+    <string name="card_finished_date">تمام شد در %1$s</string>
+    <string name="card_hours">%1$s ساعت</string>
+    <string name="card_minutes">%1$s دقیقه</string>
+    <string name="card_streak_eyebrow">زنجیرهٔ مطالعه</string>
+    <string name="card_streak_caption">روز پشت سر هم خواندم</string>
+    <string name="intro_welcome_title">به ورق خوش آمدید</string>
+    <string name="intro_welcome_body">خانهٔ کتاب‌هایتان: بخوانید، گوش بدهید و عادت کتاب‌خوانی بسازید. در چند صفحه ببینید ورق چه کارهایی می‌کند.</string>
+    <string name="intro_next">بعدی</string>
+    <string name="intro_skip">رد کردن</string>
+    <string name="intro_start">شروع کنیم</string>
+    <string name="feedback_default_question">ورق را تا اینجا چطور دیدید؟</string>
+    <string name="feedback_star">%1$d ستاره</string>
+    <string name="feedback_category_suggestion">پیشنهاد</string>
+    <string name="feedback_category_criticism">انتقاد</string>
+    <string name="feedback_category_bug">مشکل یا خطا</string>
+    <string name="feedback_category_praise">تعریف</string>
+    <string name="feedback_message_hint">هر چه دوست دارید بنویسید؛ خواندنش به ما کمک می‌کند ورق را بهتر کنیم.</string>
+    <string name="feedback_send">ارسال</string>
+    <string name="feedback_later">بعداً</string>
+    <string name="feedback_never">دیگر نپرس</string>
+    <string name="feedback_close">بستن</string>
+    <string name="feedback_thanks_title">ممنون از نظرتان 🌱</string>
+    <string name="feedback_thanks_body">نظرتان به دست تیم ورق رسید.</string>
+    <string name="terms_title">قوانین استفاده از ورق</string>
+    <string name="terms_body">۱. شما مسئول رعایت حقوق مؤلف و داشتن مجوز برای کتاب، متن، تصویر یا صدایی هستید که بارگذاری یا منتشر می‌کنید. در حدود قانون، ورق مسئول نقض حقوق دیگران توسط کاربران نیست.\n\n۲. در نظرها و ارتباط با دیگران محترمانه رفتار کنید. آزار، تهدید، جعل هویت و انتشار اطلاعات خصوصی دیگران ممنوع است.\n\n۳. از انتشار محتوای غیرقانونی، هرزنامه یا محتوای فریبنده خودداری کنید.\n\n۴. از حساب خود محافظت کنید و محتوای ناقض قوانین را گزارش دهید. ورق می‌تواند محتوای متخلف را حذف یا دسترسی حساب را محدود کند.</string>
+    <string name="terms_accept">موافقم</string>
+    <string name="nav_interactions">فعالیت‌ها</string>
+    <string name="update_title">ورق %1$s آماده است</string>
+    <string name="update_message">نسخه جدید ورق را دانلود می‌کنید؟ حجم دانلود %1$s است. می‌توانید بعداً هم به‌روزرسانی کنید.</string>
+    <string name="update_failed">به‌روزرسانی انجام نشد. دوباره تلاش کنید.</string>
+    <string name="update_progress">در حال دانلود · %1$d٪</string>
+    <string name="update_ready">فایل بررسی شد. اگر اندروید اجازه نصب خواست، پس از دادن اجازه به ورق برگردید و «نصب» را بزنید.</string>
+    <string name="update_later">بعداً</string>
+    <string name="update_install">نصب</string>
+    <string name="update_download">دانلود</string>
+</resources>

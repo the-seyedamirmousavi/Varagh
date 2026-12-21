@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>تنظیمات مدل‌ها | ورق استودیو</title>
+<style>
+:root{color-scheme:dark;--bg:#101817;--panel:#172420;--line:#344840;--muted:#adbbb5;--green:#94e6bb;font:15px Tahoma,Arial,sans-serif;color:#eef6ef;background:var(--bg)}
+*{box-sizing:border-box}body,h1,h2,p{margin:0}main{max-width:1120px;padding:26px 22px 110px;margin:auto}
+header,.bar,nav,footer>div,.actions{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+a{color:var(--green);text-decoration:none}h1{font-size:27px;margin:9px 0}h2{font-size:17px}
+p,small,summary{line-height:1.9;color:var(--muted);font-size:13px}small{display:block}
+nav{justify-content:start;gap:22px;border-bottom:1px solid var(--line);margin:24px 0 16px}
+button,input,select{font:inherit;border:1px solid var(--line);border-radius:9px;padding:11px 13px;color:inherit;background:#101b18;min-width:0}
+input,select{width:100%;margin-top:5px;font:15px Arial,Tahoma,sans-serif;height:42px}
+button,summary,select{cursor:pointer}button{background:#20352c;white-space:nowrap;font-size:14px}
+button:hover,a:hover{color:white;border-color:var(--green)}button:disabled{opacity:.55;cursor:default}
+nav button{background:none;border:none;border-bottom:3px solid transparent;border-radius:0;padding:12px 4px;color:var(--muted)}
+nav button[aria-pressed=true]{color:var(--green);border-color:var(--green)}
+:focus-visible{outline:2px solid var(--green);outline-offset:3px}
+section,.batch{background:var(--panel);border:1px solid var(--line);border-radius:16px;margin:16px 0;padding:18px 22px}
+.row,.fields{display:grid;grid-template-columns:1.15fr 1fr 1.4fr auto;gap:14px;align-items:center;padding:15px 0;border-top:1px solid var(--line)}
+.row:last-child{padding-bottom:0}.row button,.fields button{align-self:end;height:42px}.row b{font-size:14px}
+label{font-size:12px;color:var(--muted);min-width:0}input,select{color:#eef6ef}
+.sectionTitle{margin-bottom:14px}.fields{grid-template-columns:1fr 1.6fr 1.1fr auto;margin-top:12px}
+.batch{border-style:dashed;background:#14201c}.batch summary{color:var(--green);font-size:14px}
+.primary{background:var(--green);color:#10251c;font-weight:bold}.primary:hover{color:#10251c;background:#b8f5d6}
+footer{position:fixed;inset:auto 0 0;background:#101817f7;border-top:1px solid var(--line);padding:14px 22px;z-index:2}
+footer>div{max-width:1076px;margin:auto}#status{color:var(--green);flex:1;min-width:200px}#status.bad,.danger{color:#ffafa5}
+.hint{color:#a1dbff}.tag{color:var(--green);font-size:12px}.result{overflow-wrap:anywhere;max-height:140px;overflow:auto}
+@media(max-width:760px){.row,.fields{grid-template-columns:1fr 1fr;gap:10px}.row>div,.fields label:nth-child(2){grid-column:1/-1}.row button{grid-column:1/-1}section,.batch{padding:14px}main{padding:14px 12px 155px}h1{font-size:22px}footer{padding:12px}nav{gap:12px}}
+</style>
+</head>
+<body>
+<main>
+<header><div><small class="tag">ورق استودیو / تنظیمات</small><h1>مدل‌های هوش مصنوعی</h1></div><a href="/">بازگشت به داشبورد ←</a></header>
+<p>برای هر فرایند یک سرویس و مدل انتخاب کنید. تنظیمات جدید از شروع مرحلهٔ بعدی اعمال می‌شود.</p>
+<nav><button id="stagesTab" aria-pressed="true">مدل هر فرایند</button><button id="providersTab" aria-pressed="false">سرویس‌ها و کلیدها</button></nav>
+<div id="stages"></div>
+<div id="providers" hidden>
+<div class="bar"><p>برای سرویس‌های سازگار با OpenAI نشانی پایه را همراه مسیر نسخه وارد کنید.</p><button id="add">＋ افزودن سرویس</button></div>
+<p>کلید روی همین رایانه با حساب ویندوز رمزگذاری می‌شود. با تغییر نشانی، کلید قبلی حذف می‌شود.</p>
+<div id="profiles"></div>
+</div>
+<footer><div><p id="status" role="status">در حال بارگذاری…</p><div class="actions"><button id="reset">پیش‌فرض مراحل</button><button class="primary" id="save" disabled>ذخیرهٔ تنظیمات</button></div></div></footer>
+</main><script src="/models.js"></script>
+</body></html>

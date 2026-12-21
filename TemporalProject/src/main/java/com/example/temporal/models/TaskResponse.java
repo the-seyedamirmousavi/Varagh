@@ -1,4 +1,8 @@
 package com.example.temporal.models;
 
-public record TaskResponse() {
+import java.util.List;
+
+public record TaskResponse(
+        List<Task> tasks
+) {
 }

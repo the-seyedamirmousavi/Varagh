@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "varagh-backend",
+      "runtimeExecutable": "powershell",
+      "runtimeArgs": ["-ExecutionPolicy", "Bypass", "-File", "backend-laravel/serve-local.ps1", "-Address", "127.0.0.1", "-Port", "8090"],
+      "port": 8090
+    }
+  ]
+}

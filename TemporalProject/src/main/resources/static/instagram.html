@@ -1,0 +1,29 @@
+<!doctype html><html lang="fa" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>قصهٔ شخصیت‌ها | ورق</title><style>
+body{background:#101820;color:#eef6fa;font:16px/2 Tahoma,sans-serif;max-width:620px;margin:5vh auto;padding:18px}
+a{color:#69d8bb}form{background:#182532;border:1px solid #354454;border-radius:20px;padding:24px}
+h1{font-size:23px;margin:12px 0}p{color:#bfd2da}input,button{box-sizing:border-box;width:100%;border:1px solid #465766;background:#101820;color:white;font:inherit;border-radius:10px;padding:9px;margin:5px 0 16px}
+button{background:#69d8bb;color:#102c25;cursor:pointer;font-weight:bold}button:disabled{opacity:.55}img{width:100%;border-radius:16px}article{white-space:pre-line}</style>
+<a href="/">بازگشت به استودیو</a><h1>قصهٔ شخصیت‌ها</h1>
+<form><label>شناسه یا لینک کتاب<input required dir="ltr" id="book"></label>
+<label>نام شخصیت (اختیاری)<input id="character" maxlength="80" placeholder="مثلاً مخلوق فرانکنشتاین"></label>
+<p>یک تصویر با سه جملهٔ کوتاه و کد ورق ساخته و روی سرور ذخیره می‌شود. در حالت پیش‌نمایش، فایل روی همین دستگاه می‌ماند.</p>
+<button>ساخت پست اینستاگرام</button><output aria-live="polite"></output></form>
+<p><a hidden id="save" download="varagh.jpg">دانلود تصویر<img alt="پست ساخته‌شده"></a></p><article></article>
+<script>
+const form=document.querySelector('form'),out=document.querySelector('output'),btn=document.querySelector('button'),link=document.querySelector('#save'),caption=document.querySelector('article');
+form.onsubmit=async e=>{
+ e.preventDefault();
+ const id=document.querySelector('#book').value.match(/[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}/i);
+ if(!id){out.textContent='شناسهٔ UUID کتاب را وارد کن.';return}
+ btn.disabled=true;link.hidden=true;caption.textContent='';out.textContent='در حال ساخت روایت و تصویر و بررسی QR…';
+ try{
+ const res=await fetch('/studio/instagram/'+id[0],{method:'POST',headers:{'X-Studio-Action':'instagram'},body:new URLSearchParams({character:document.querySelector('#character').value})});
+ if(!res.ok)throw Error();
+ const data=await res.json();
+ if(data.error){out.textContent=data.error;return}
+ link.href='/studio/instagram/'+data.run+'/image';link.querySelector('img').src=link.href;link.hidden=false;caption.textContent=data.caption;
+ out.textContent=data.preview?'پیش‌نمایش محلی آماده شد.':'سرور دریافت پست را تأیید کرد.';
+ }catch{out.textContent='تکمیل ساخت یا ذخیره تأیید نشد. لاگ استودیو را بررسی کن.'}finally{btn.disabled=false}
+}
+</script></html>

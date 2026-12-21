@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ورق استودیو | پایش فرایندها</title>
+<style>
+:root{color-scheme:dark;font:15px Tahoma,Arial,sans-serif;background:#101817;color:#ecf3ee;--panel:#172420;--line:#344840;--muted:#a9bdb3;--green:#8ce4b1;--red:#ff9e96;--blue:#8dc7ff;--gray:#bdc9c4}
+*{box-sizing:border-box}body{margin:0}main{max-width:1800px;margin:auto;padding:clamp(14px,3vw,36px)}
+h1,h2,h3,p{margin:0}h1{font-size:clamp(24px,3vw,34px)}h2{font-size:18px}h3{font-size:16px;line-height:1.6;overflow-wrap:anywhere}a{color:inherit}a:focus-visible,[tabindex]:focus-visible{outline:2px solid var(--blue);outline-offset:3px}
+.top,.section-head,.card-head{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}.top{margin-bottom:20px}.eyebrow{font-size:12px;color:var(--green);margin-bottom:7px}.muted{color:var(--muted);font-size:13px;line-height:1.8}.pill{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:100px;padding:5px 10px;font-size:12px;white-space:nowrap}.pill::before{content:'●';font-size:10px}.ok{color:var(--green)}.bad{color:var(--red)}.running{color:var(--blue)}.neutral{color:var(--muted)}
+.metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin-bottom:16px}.metric,section{background:var(--panel);border:1px solid var(--line);border-radius:12px}.metric{padding:14px 16px}.metric strong{display:block;font: bold 27px Tahoma,Arial,sans-serif;margin-top:8px}.metric .muted{font-size:12px}section{padding:16px;margin-top:16px;min-width:0}.section-head{margin-bottom:14px}.queue{overflow-x:auto}table{width:100%;border-collapse:collapse;text-align:right;font-size:13px}th,td{padding:10px 12px;border-bottom:1px solid var(--line);vertical-align:top}th{font-weight:normal;color:var(--muted);white-space:nowrap}td{min-width:80px}td:first-child{width:35px}td:last-child{min-width:160px}.empty{padding:18px;color:var(--muted);font-size:14px;text-align:center;border:1px dashed var(--line);border-radius:10px}
+.legend{display:flex;flex-wrap:wrap;gap:7px 14px;font-size:12px;color:var(--muted);margin:10px 0 15px}.legend span::before{content:'●';margin-left:5px}.legend .ok::before{color:var(--green)}.legend .bad::before{color:var(--red)}.legend .running::before{color:var(--blue)}.legend .neutral::before{color:var(--gray)}
+/* A single vertical list: each row represents an operation, never a workflow. */
+#processes{display:grid;gap:8px;min-width:0}.process{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) minmax(135px,.85fr) minmax(0,1.1fr);gap:10px 18px;align-items:center;padding:13px 15px;border:1px solid var(--line);border-inline-start:4px solid #53675e;border-radius:9px;background:#111e19;min-width:0}.process>*{min-width:0}.process.COMPLETED{border-color:#376b50;border-inline-start-color:var(--green);background:#173126}.process.FAILED,.process.CANCELLED{border-color:#754440;border-inline-start-color:var(--red);background:#301e1c}.process.RUNNING{border-color:#40668a;border-inline-start-color:var(--blue);background:#172a38}.process.SKIPPED{border-style:dashed}.process-title{font-size:15px;font-weight:bold;overflow-wrap:anywhere;line-height:1.6}.book-title{font-weight:bold;font-size:13px;overflow-wrap:anywhere;line-height:1.7}.process-meta{font-size:12px;color:var(--muted);line-height:1.7;overflow-wrap:anywhere}.progress-head{display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:8px;font-size:12px}.progress-head strong{font-size:16px;white-space:nowrap}.meter{height:7px;border-radius:20px;background:#34443e;overflow:hidden;direction:ltr}.meter span{display:block;height:100%;background:var(--gray);border-radius:20px}.process.RUNNING .meter span{background:var(--blue)}.process.COMPLETED .meter span{background:var(--green)}.process.FAILED .meter span,.process.CANCELLED .meter span{background:var(--red)}.output-links{display:flex;gap:5px;flex-wrap:wrap;margin-top:5px}.artifact{display:inline-flex;align-items:center;gap:4px;padding:4px 8px;border:1px solid var(--line);border-radius:5px;background:#15231e;text-decoration:none;font-size:11px;overflow-wrap:anywhere;max-width:100%}.artifact:hover{border-color:var(--green)}.artifact.remote{color:var(--green)}.error-box{grid-column:1/-1;color:var(--red);font-size:12px;line-height:1.8;overflow-wrap:anywhere;padding:8px 10px;background:#301c1b;border:1px solid #74423e;border-radius:6px;white-space:pre-wrap}.group-label{font-size:12px;color:var(--muted);margin:14px 0 2px;padding:0 2px}.group-label:first-child{margin-top:0}.hint{margin-top:6px}
+@media(max-width:850px){.process{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 14px}}@media(max-width:480px){main{padding:12px}section{padding:12px}.metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.process{grid-template-columns:1fr;padding:12px;gap:9px}.progress-head{margin-bottom:5px}}
+#art{border:1px solid var(--line);border-radius:16px;background:var(--panel);padding:18px;margin-bottom:20px}
+#art button,#art select{font:inherit;padding:10px 16px;border:1px solid var(--line);border-radius:10px;background:#223b31;color:inherit;cursor:pointer}
+#art button:disabled{opacity:.5;cursor:default}
+#art #approve{background:var(--green);color:#11261b;font-weight:bold}
+#art #drop{display:grid;place-items:center;gap:8px;width:100%;margin:14px 0;min-height:180px;background:#111d19;border:2px dashed #578371}
+#art #drop.over,#art #drop:hover{border-color:var(--green)}
+#art img{max-width:100%;max-height:38vh;object-fit:contain}
+#art textarea{width:100%;background:#101817;color:inherit;resize:vertical;padding:10px}
+#art summary{cursor:pointer;margin-top:10px}
+#job{margin-top:16px;border-top:1px solid var(--line);padding-top:16px}
+#art-error{color:var(--red);line-height:2}
+</style>
+</head>
+<body><main>
+<header class="top"><div><p class="eyebrow">VARAGH STUDIO / PROCESS MONITOR</p><h1>داشبورد عملیاتی</h1><p class="muted" id="mode">در حال اتصال به ورکر…</p></div><div><a href="/instagram.html" style="color:var(--green);margin-inline-end:16px">پست اینستاگرام</a><a href="/releases.html" style="color:var(--green);margin-inline-end:16px">انتشار اندروید</a><a href="/models.html" style="display:inline-block;background:var(--green);color:#11261b;font-weight:bold;border-radius:10px;padding:10px 15px;text-decoration:none;margin-left:12px">تنظیمات مدل‌ها</a><span class="pill neutral" id="connection" role="status">در حال اتصال</span><p class="muted" id="updated"></p></div></header>
+<section id="art">
+<h2>مدیریت خودکار صف</h2><p class="muted">ابتدا ترجمهٔ خواننده‌ها، سپس آماده‌سازی متن و یادداشت ورق‌یار با سهم ۷۰٪ و جلد و پوستر با سهم ۳۰٪</p>
+<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:12px">
+<button id="start" hidden disabled>شروع خودکار</button>
+<button id="stop" hidden disabled>توقف خودکار</button>
+<span id="queue-info" class="muted" role="status"></span></div>
+</section>
+<div class="metrics" aria-label="خلاصه وضعیت">
+<div class="metric"><span class="muted">ظرفیت پردازش همزمان</span><strong id="workers">—</strong></div>
+<div class="metric"><span class="muted">فرایندهای در حال اجرا</span><strong class="running" id="active">—</strong></div>
+<div class="metric"><span class="muted">در انتظار در صف محلی</span><strong id="queued">—</strong></div>
+<div class="metric"><span class="muted">فرایندهای موفق (اخیر)</span><strong class="ok" id="success">—</strong></div>
+<div class="metric"><span class="muted">فرایندهای ناموفق / لغوشده (اخیر)</span><strong class="bad" id="failed">—</strong></div>
+</div>
+<section><div class="section-head"><h2>صف دریافت‌شده از سرور</h2><span class="pill neutral" id="queue-mode">فقط نمایش</span></div><p class="muted hint" id="queue-hint"></p><div class="queue"><table><thead><tr><th>ردیف</th><th>کتاب</th><th>زبان</th><th>مراحل درخواستی</th><th>شناسه تسک</th></tr></thead><tbody id="waiting"></tbody></table></div><p class="empty" id="queue-empty">در انتظار اطلاعات صف…</p></section>
+<section><div class="section-head"><div><h2>فهرست فرایندها</h2><p class="muted hint">فرایندهای فعال در بالا، سپس مراحل در انتظار و تاریخچه اجرا</p></div><span class="pill neutral">فقط نمایش</span></div><div class="legend"><span class="ok">موفق</span><span class="bad">ناموفق / لغوشده</span><span class="running">در حال اجرا</span><span class="neutral">در انتظار / اجرا نشده</span></div><div id="processes" role="region" aria-label="فهرست عمودی فرایندها"><p class="empty">در انتظار اطلاعات فرایندها…</p></div><p class="muted hint">درصد هر فرایند بر اساس گزارش واقعی اجرای محلی است. تاریخچه شامل اجراهای اخیر همین نشست است؛ فایل‌های موجود لزوماً در همین مرحله تولید نشده‌اند و موفقیت محلی به معنی تأیید نهایی سرور نیست.</p></section>
+</main><script>
+'use strict';
+const names={TRANSLATE_AUTHOR:'نام فارسی نویسنده',BOOK_NOTE:'یادداشت ورق‌یار',TRANSLATE_TITLE:'ترجمهٔ عنوان به فارسی',DOWNLOAD_GUTENBERG:'دانلود متن',ENRICH_METADATA:'تکمیل اطلاعات',WRITE_STORE_DESCRIPTION:'توضیح فروشگاه',SET_CATEGORIES:'دسته‌بندی',TRANSLATE:'ترجمه',BUILD_COLOPHON:'شناسنامه',BUILD_COVER:'ساخت جلد',BUILD_COVER_ART:'تصویر خام جلد',APPLY_COVER_TEMPLATE:'قالب جلد',BUILD_POSTER:'ساخت پوستر',PREPARE_PDF_COVER:'آماده‌سازی جلد PDF',BUILD_FINAL_BOOK:'ساخت PDF',QUALITY_CONTROL:'بازبینی و اصلاح ترجمه',PUBLISH:'انتشار',RUNNING:'در حال اجرا',COMPLETED:'موفق',FAILED:'ناموفق',CANCELLED:'لغوشده',WAITING:'در انتظار',SKIPPED:'خارج از برنامه اجرا',READY:'آماده'};
+const files={'quality.json':'گزارش کنترل کیفیت','reviewed.txt':'متن بازبینی‌شده','titles.json':'عنوان فارسی','cover-art.png':'تصویر خام جلد','cover.jpg':'جلد کتاب','poster.jpg':'پوستر','poster.png':'پوستر قدیمی','book.pdf':'کتاب PDF','source.txt':'متن اصلی','translation.txt':'متن ترجمه‌شده','display.json':'اطلاعات کتاب','colophon.json':'شناسنامه','store-description.json':'توضیح فروشگاه','categories.json':'دسته‌بندی‌ها'};
+const $=id=>document.getElementById(id), el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n;}, label=v=>names[v]||v||'—', num=v=>Number(v).toLocaleString('fa-IR'), percent=v=>Math.max(0,Math.min(100,Number(v)||0)), pct=v=>num(Math.round(percent(v)))+'٪';
+const activeRun=r=>r.status==='RUNNING'||r.status==='READY', tone=s=>s==='COMPLETED'?'ok':s==='FAILED'||s==='CANCELLED'?'bad':s==='RUNNING'?'running':'neutral';
+function meter(value){const bar=el('div',null,'meter'), fill=el('span');bar.setAttribute('role','progressbar');bar.setAttribute('aria-valuemin','0');bar.setAttribute('aria-valuemax','100');bar.setAttribute('aria-valuenow',String(percent(value)));bar.setAttribute('aria-label','درصد پیشرفت');fill.style.width=percent(value)+'%';bar.append(fill);return bar;}
+const stageFiles={QUALITY_CONTROL:['reviewed.txt','quality.json'],TRANSLATE_TITLE:['titles.json'],DOWNLOAD_GUTENBERG:['source.txt'],ENRICH_METADATA:['display.json'],WRITE_STORE_DESCRIPTION:['store-description.json'],SET_CATEGORIES:['categories.json'],TRANSLATE:['translation.txt'],BUILD_COLOPHON:['colophon.json'],BUILD_COVER:['cover-art.png','cover.jpg'],BUILD_COVER_ART:['cover-art.png'],APPLY_COVER_TEMPLATE:['cover.jpg'],BUILD_POSTER:['poster.jpg','poster.png'],PREPARE_PDF_COVER:['cover.jpg'],BUILD_FINAL_BOOK:['book.pdf','colophon.json'],PUBLISH:['book.pdf','cover.jpg','poster.jpg','poster.png']};
+function rowsFor(run){
+  const steps=run.steps||[], local=new Set(run.artifacts||[]), uploaded=new Set(run.uploads||[]), available=[...new Set([...local,...uploaded])];
+  const rows=steps.map((step,index)=>({run,step,index,artifacts:[],extra:[]}));
+  const executed=rows.filter(r=>!['WAITING','SKIPPED'].includes(r.step.status));
+  for(const file of available){
+    const matching=executed.filter(r=>(stageFiles[r.step.name]||[]).includes(file));
+    // Same task can reuse a file in several operations; show it once, in the latest matching row.
+    const owner=matching.at(-1)||executed[0];
+    if(owner)(matching.length?owner.artifacts:owner.extra).push({file,local:local.has(file),uploaded:uploaded.has(file)});
+  }
+  return rows;
+}
+function group(row){const s=row.step.status;return s==='RUNNING'?0:activeRun(row.run)&&s==='WAITING'?1:['COMPLETED','FAILED','CANCELLED'].includes(s)?2:3;}
+function outputLinks(entries){const list=el('div',null,'output-links');for(const entry of entries){const item=el(entry.local?'a':'span',files[entry.file]||entry.file,'artifact'+(entry.local?'':' remote'));if(entry.local){item.href='/preview/artifacts/'+encodeURIComponent(entry.taskId)+'/'+encodeURIComponent(entry.file);item.target='_blank';item.rel='noopener noreferrer';}item.title=entry.uploaded?(entry.local?'فایل محلی · ثبت آپلود':'ثبت آپلود · بدون فایل محلی'):'فایل محلی موجود';if(entry.uploaded)item.append(el('span','✓'));list.append(item);}return list;}
+function processRow(row){
+  const {run,step,index}=row, state=step.status, node=el('article',null,'process '+state);node.dataset.key=run.workflowId+':'+index;node.setAttribute('aria-label',label(step.name)+'، '+run.task.title);
+  const info=el('div');info.append(el('p',label(step.name),'process-title'),el('p','مرحله '+num(index+1)+' از '+num(run.steps.length)+' · ورکر '+num(run.slot),'process-meta'));
+  const book=el('div');book.append(el('p',run.task.title,'book-title'));const meta=el('p',(run.task.language||'—')+' · '+(run.task.fromServer?'سرور':'محلی'),'process-meta');meta.title='شناسه تسک: '+run.task.id;book.append(meta);
+  const progress=el('div'), head=el('div',null,'progress-head');const statusLabel=state==='WAITING'&&!activeRun(run)?'اجرا نشده':label(state);head.append(el('span',statusLabel,'pill '+tone(state)),el('strong',state==='SKIPPED'?'—':pct(step.progress),tone(state)));progress.append(head);if(state!=='SKIPPED')progress.append(meter(step.progress));
+  const out=el('div');out.append(el('p','خروجی‌های موجود','process-meta'));for(const entries of [row.artifacts,row.extra]){if(!entries.length)continue;if(entries===row.extra)out.append(el('p','سایر فایل‌های کتاب:','process-meta'));out.append(outputLinks(entries.map(x=>({...x,taskId:run.task.id}))));}if(!row.artifacts.length&&!row.extra.length)out.append(el('p','—','muted'));
+  node.append(info,book,progress,out);if(state==='FAILED'&&run.error)node.append(el('p',run.error,'error-box'));return node;
+}
+let lastQueue='', cache=new Map(), headers=new Map();
+let sending=false;
+function controls(c,preview=false){
+  const label=preview?'آزمایش محلی':c.automatic?'خودکار · فعال':'خودکار · متوقف';
+  $('mode').textContent='حالت اجرا · '+label;
+  $('queue-mode').textContent=c.priorityFocus?'تمرکز روی درخواست خواننده · '+label:label;
+  $('queue-hint').textContent=c.priorityFocus?'ظرفیت ۱: کارهای جاری عادی ابتدا پایان می‌یابند؛ درخواست‌های خوانندگان یکی‌یکی اجرا می‌شوند. تسک‌های عادی منتظر می‌مانند.':'توقف، کارهای جاری را تا پایان ادامه می‌دهد و تسک‌های منتظر را در صف نگه می‌دارد.';
+  $('start').hidden=$('stop').hidden=c.manual;
+  $('start').disabled=sending||!c.available||c.automatic||c.fetching;
+  $('stop').disabled=!c.automatic;
+  const message=!c.available?'دریافت غیرفعال است':!c.automatic?'دریافت خودکار متوقف است':c.fetching?'در حال دریافت…':c.result==='error'?'خطا در دریافت از سرور؛ تلاش دوباره تا ۳۰ ثانیه دیگر':c.result==='empty'&&!c.held?'تسکی در سرور موجود نیست':'';
+  $('queue-info').textContent=num(c.held)+' تسک رزروشده · ظرفیت '+num(c.capacity)+(c.priorityFocus?' · حالت تمرکز':'')+(message?' · '+message:'');
+}
+for(const action of ['start','stop']) $(action).onclick=async()=>{
+  if(sending && action!=='stop')return;
+  sending=true;
+  $(action).disabled=true;
+  try{
+    const response=await fetch('/queue/'+action,{method:'POST',headers:{'X-Studio-Action':'queue'}});
+    if(!response.ok && response.status!==409)throw Error();
+    const state=await response.json();
+    sending=false;
+    controls(state);
+  }catch{sending=false;$('queue-info').textContent='ارتباط با ورکر برقرار نشد';}
+};
+function render(data){controls(data.control,data.preview);$('workers').textContent=num(data.workers);const rows=data.runs.flatMap(rowsFor);$('active').textContent=num(rows.filter(r=>r.step.status==='RUNNING').length);$('queued').textContent=num(data.waiting.length);$('success').textContent=num(rows.filter(r=>r.step.status==='COMPLETED').length);$('failed').textContent=num(rows.filter(r=>['FAILED','CANCELLED'].includes(r.step.status)).length);
+  const q=JSON.stringify(data.waiting);if(q!==lastQueue){lastQueue=q;$('waiting').replaceChildren(...data.waiting.map((task,i)=>{const row=el('tr');[num(i+1),task.title,task.language||'—',(task.stages||[]).map(label).join(' ← '),task.id].forEach((value,j)=>{const cell=el('td',value);if(j===4){cell.dir='ltr';cell.style.overflowWrap='anywhere';}row.append(cell);});return row;}));$('queue-empty').hidden=!!data.waiting.length;$('queue-empty').textContent='صف محلی خالی است.';}
+  const list=$('processes'), ordered=rows.sort((a,b)=>group(a)-group(b)||(group(a)<=1?a.run.slot-b.run.slot||a.run.workflowId-b.run.workflowId||a.index-b.index:b.run.workflowId-a.run.workflowId||b.index-a.index));
+  const next=new Map(), nodes=[], nextHeaders=new Map(), titles=['در حال اجرا','در انتظار اجرا','تاریخچه فرایندها','اجرا نشده / خارج از برنامه'];
+  for(const row of ordered){const g=group(row);if(!nextHeaders.has(g)){const header=headers.get(g)||el('h3',titles[g],'group-label');nextHeaders.set(g,header);nodes.push(header);}const key=row.run.workflowId+':'+row.index;const {run,step,index,artifacts,extra}=row;const signature=JSON.stringify([run.task,run.slot,run.status,run.steps.length,step,index,artifacts,extra,step.status==='FAILED'?run.error:null]);const old=cache.get(key);const node=old&&old.signature===signature?old.node:processRow(row);if(old&&old.node!==node)old.node.replaceWith(node);next.set(key,{signature,node});nodes.push(node);}
+  if(!nodes.length){const empty=list.querySelector('.empty');if(empty)empty.textContent='هنوز فرایندی اجرا نشده است.';else list.replaceChildren(el('p','هنوز فرایندی اجرا نشده است.','empty'));}else{const wanted=new Set(nodes);for(const child of [...list.children])if(!wanted.has(child))child.remove();nodes.forEach((node,i)=>{if(list.children[i]!==node)list.insertBefore(node,list.children[i]||null);});}cache=next;headers=nextHeaders;
+
+}
+async function poll(){try{const response=await fetch('/preview/status',{cache:'no-store'});if(!response.ok)throw new Error('HTTP '+response.status);render(await response.json());$('connection').textContent='متصل · نمایش زنده';$('connection').className='pill ok';$('updated').textContent='آخرین به‌روزرسانی: '+new Date().toLocaleTimeString('fa-IR');}catch(error){$('connection').textContent='قطع ارتباط · اطلاعات قبلی';$('connection').className='pill bad';}finally{setTimeout(poll,1500);}}
+poll();
+</script></body></html>

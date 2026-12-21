@@ -1,4 +1,4 @@
-package com.example.temporal.operation;
+package com.example.temporal.operations;
 
 public enum OperationStatus {
     READY,

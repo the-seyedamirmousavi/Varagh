@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_title">Settings</string>
+
+    <string name="settings_section_reading">Reading</string>
+    <string name="settings_default_theme">Default page colour</string>
+    <string name="settings_reading_mode">Default layout</string>
+    <string name="settings_mode_vertical">Vertical scroll</string>
+    <string name="settings_mode_paged">Page by page</string>
+    <string name="settings_rtl_paging">Right-to-left page turns</string>
+    <string name="settings_rtl_paging_summary">In page-by-page mode the next page comes from the left, like a Persian book.</string>
+    <string name="settings_keep_screen_on">Keep the screen on while reading</string>
+
+    <string name="settings_section_appearance">Appearance</string>
+    <string name="settings_theme_system">System</string>
+    <string name="settings_theme_light">Light</string>
+    <string name="settings_theme_dark">Dark</string>
+    <string name="settings_dynamic_color">Dynamic colour</string>
+    <string name="settings_dynamic_color_summary">Take the app\'s colours from your wallpaper.</string>
+
+    <string name="settings_section_language">Language</string>
+
+    <string name="settings_section_backup">Backup</string>
+    <string name="settings_backup_summary">Saves your library, progress, bookmarks, profile and settings to one file. The PDF files themselves are not included.</string>
+    <string name="settings_backup_export">Save a backup file</string>
+    <string name="settings_backup_import">Restore from a backup file</string>
+    <string name="settings_backup_exported">Backup saved (%1$d books)</string>
+    <string name="settings_backup_imported">Restored: %1$d books, %2$d sessions, %3$d bookmarks added</string>
+
+    <string name="settings_section_about">About Varagh</string>
+    <string name="settings_version">Version</string>
+    <string name="settings_default_pdf">Default PDF app</string>
+    <string name="default_pdf_status_varagh">Varagh</string>
+    <string name="default_pdf_status_none">Not set</string>
+    <string name="default_pdf_intro_title">Open PDFs straight in Varagh</string>
+    <string name="default_pdf_intro_body">In the next window, pick Varagh and tap “Always”.</string>
+    <string name="default_pdf_clear_title">First, clear the current choice</string>
+    <string name="default_pdf_clear_body">“%1$s” opens PDFs right now. On the next screen tap Open by default → Clear defaults, then come back.</string>
+    <string name="default_pdf_is_default">Varagh is your PDF app ✓</string>
+    <string name="default_pdf_is_default_body">From now on, any PDF you tap in another app opens straight in Varagh.</string>
+    <string name="default_pdf_just_once_title">Opened in Varagh this time</string>
+    <string name="default_pdf_just_once_body">To keep it that way, try once more and tap “Always” this time.</string>
+    <string name="default_pdf_manual_title">From your phone\'s settings</string>
+    <string name="default_pdf_manual_body">Settings → Apps → Varagh → Open by default. Then open a PDF, pick Varagh and tap “Always”.</string>
+    <string name="default_pdf_manual_body_other">Settings → Apps → “%1$s” → Open by default → Clear defaults. Then open a PDF, pick Varagh and tap “Always”.</string>
+    <string name="default_pdf_continue">Continue</string>
+    <string name="default_pdf_try_again">Try again</string>
+    <string name="default_pdf_ok">OK</string>
+    <string name="default_pdf_later">Later</string>
+    <string name="default_pdf_yes">Yes</string>
+    <string name="default_pdf_never_ask">Don\'t ask again</string>
+    <string name="default_pdf_nudge_reading">Always open PDFs in Varagh?</string>
+    <string name="default_pdf_nudge_external">Open PDFs straight in Varagh next time?</string>
+    <string name="default_pdf_nudge_body">Two taps to set up, and every book remembers where you stopped.</string>
+    <string name="settings_section_files">Opening PDFs</string>
+    <string name="settings_business">Business mode (creator)</string>
+    <string name="settings_business_hint">Your page in your profile, and publishing audio</string>
+    <string name="settings_section_account">Account</string>
+    <string name="settings_sign_out">Sign out</string>
+    <string name="settings_sign_out_confirm">Sign out of your account?</string>
+    <string name="settings_sign_in">Sign in or create account</string>
+    <string name="settings_sign_in_hint">For sync, a business page and gold membership</string>
+    <string name="settings_signed_in">Your Varagh account</string>
+    <string name="settings_sign_out_body">Your profile, your account\'s books and your business page leave this phone. They come back when you sign in again.</string>
+    <string name="settings_feedback">Send feedback</string>
+    <string name="settings_feedback_summary">It goes straight to the Varagh team</string>
+</resources>

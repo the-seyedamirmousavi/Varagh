@@ -1,6 +1,0 @@
-target/
-storage/
-.env
-*.iml
-.idea/
-local-data/

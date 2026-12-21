@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Status-bar icon of notifications: the vav of the logo, in one colour (the system tints it). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="180"
+    android:viewportHeight="180">
+    <group
+        android:translateX="8"
+        android:translateY="-8">
+        <path
+            android:pathData="M130,66a20,20 0 1,0 -40,0a20,20 0 1,0 40,0"
+            android:strokeColor="#FFFFFF"
+            android:strokeWidth="15" />
+        <path
+            android:pathData="M130,66C130,118 120,150 78,150C58,150 44,144 34,134"
+            android:strokeColor="#FFFFFF"
+            android:strokeWidth="15"
+            android:strokeLineCap="round" />
+    </group>
+</vector>

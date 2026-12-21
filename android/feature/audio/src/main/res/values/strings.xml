@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="audio_now_playing">در حال پخش</string>
+    <string name="audio_back">بازگشت</string>
+    <string name="audio_chapters">فصل‌ها</string>
+    <string name="audio_chapter_of">فصل %1$s از %2$s</string>
+    <string name="audio_book_progress">%1$s٪ از کتاب</string>
+    <string name="audio_play">پخش</string>
+    <string name="audio_pause">مکث</string>
+    <string name="audio_previous">فصل قبلی</string>
+    <string name="audio_next">فصل بعدی</string>
+    <string name="audio_back10">۱۰ ثانیه عقب</string>
+    <string name="audio_forward30">۳۰ ثانیه جلو</string>
+    <string name="audio_speed">سرعت پخش</string>
+    <string name="audio_sleep">زمان خواب</string>
+    <string name="audio_sleep_end_of_chapter">پایان همین فصل</string>
+    <string name="audio_sleep_off">خاموش کردن زمان خواب</string>
+    <string name="audio_minutes">%1$s دقیقه</string>
+    <string name="audio_error">پخش قطع شد؛ اتصال را بررسی کن و دکمهٔ پخش را بزن.</string>
+    <string name="offline_save">ذخیره برای شنیدن آفلاین</string>
+    <string name="offline_saving">در حال ذخیره…</string>
+    <string name="offline_saved">ذخیره شد</string>
+    <string name="offline_retry">ذخیره ناموفق بود؛ تلاش دوباره</string>
+    <string name="offline_shelf">صوت‌های آفلاین</string>
+    <string name="audio_resume_listening">ادامهٔ شنیدن</string>
+    <string name="audio_resume_action">ادامه</string>
+    <string name="offline_download_percent">٪%1$s</string>
+</resources>

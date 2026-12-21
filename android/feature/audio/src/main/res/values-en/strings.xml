@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="audio_now_playing">Now playing</string>
+    <string name="audio_back">Back</string>
+    <string name="audio_chapters">Chapters</string>
+    <string name="audio_chapter_of">Chapter %1$s of %2$s</string>
+    <string name="audio_book_progress">%1$s%% of the book</string>
+    <string name="audio_play">Play</string>
+    <string name="audio_pause">Pause</string>
+    <string name="audio_previous">Previous chapter</string>
+    <string name="audio_next">Next chapter</string>
+    <string name="audio_back10">Back 10 seconds</string>
+    <string name="audio_forward30">Forward 30 seconds</string>
+    <string name="audio_speed">Playback speed</string>
+    <string name="audio_sleep">Sleep timer</string>
+    <string name="audio_sleep_end_of_chapter">End of chapter</string>
+    <string name="audio_sleep_off">Turn off sleep timer</string>
+    <string name="audio_minutes">%1$s min</string>
+    <string name="audio_error">Playback stopped. Check your connection and tap play.</string>
+    <string name="offline_save">Save for offline listening</string>
+    <string name="offline_saving">Saving?</string>
+    <string name="offline_saved">Saved</string>
+    <string name="offline_retry">Save failed ? Retry</string>
+    <string name="offline_shelf">Offline audio</string>
+    <string name="audio_resume_listening">Continue listening</string>
+    <string name="audio_resume_action">Continue</string>
+    <string name="offline_download_percent">%1$s%%</string>
+</resources>

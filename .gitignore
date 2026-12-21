@@ -1,46 +1,110 @@
-# Gradle files
-.gradle/
-build/
-
-# Local configuration file (sdk path, etc)
-local.properties
-
-# Log/OS Files
-*.log
-
-# Android Studio generated files and folders
-captures/
-.externalNativeBuild/
-.cxx/
-*.aab
-*.apk
-output-metadata.json
-
-# IntelliJ
-*.iml
-.idea/
-misc.xml
-deploymentTargetDropDown.xml
-render.experimental.xml
-
-# Keystore files
-*.jks
-*.keystore
-
-# Google Services (e.g. APIs or Firebase)
-google-services.json
-
-# Android Profiling
-*.hprof
-
-# Project extras
-.kotlin/
-/captures
+# ==========================================
+# OPERATING SYSTEM
+# ==========================================
 .DS_Store
+Thumbs.db
+desktop.ini
 
-# Release signing secrets (see README)
-keystore.properties
+# ==========================================
+# IDE
+# ==========================================
+.idea/
+.vscode/
+.fleet/
+.nova/
+.zed/
+*.iml
+.phpactor.json
+/.claude/worktrees/
 
-# Built APKs
-/dist
-/app/release
+# ==========================================
+# SECRETS
+# ==========================================
+.env
+.env.*
+!.env.example
+
+**/auth.json
+**/keystore.properties
+**/*.jks
+**/*.keystore
+**/google-services.json
+
+/deploy/env.secrets
+
+# ==========================================
+# LOGS
+# ==========================================
+*.log
+*.log.*
+*.log.gz
+
+/TemporalProject/logs/
+
+# ==========================================
+# LARAVEL
+# ==========================================
+/backend-laravel/vendor/
+/backend-laravel/node_modules/
+/backend-laravel/.phpunit.cache/
+/backend-laravel/.phpunit.result.cache
+
+/backend-laravel/public/build/
+/backend-laravel/public/hot
+/backend-laravel/public/storage
+
+# Ignore entire Laravel storage directory
+/backend-laravel/storage/
+
+ /backend-laravel/bootstrap/cache/*.php
+/backend-laravel/database/*.sqlite*
+
+# ==========================================
+# TEMPORAL / JAVA
+# ==========================================
+/TemporalProject/target/
+/TemporalProject/.jdk/
+/TemporalProject/.dashboard-backups/
+
+**/target/
+
+# ==========================================
+# ANDROID / GRADLE
+# ==========================================
+/.gradle/
+**/.gradle/
+**/.gradle-user/
+**/build/
+**/.kotlin/
+**/local.properties
+**/.externalNativeBuild/
+**/.cxx/
+**/captures/
+**/*.hprof
+**/output-metadata.json
+
+/android/dist/
+/android/app/release/
+
+# ==========================================
+# BUILD OUTPUT
+# ==========================================
+/dist/
+/graphify-out/
+
+# ==========================================
+# ARCHIVE
+# ==========================================
+/archive/
+
+# ==========================================
+# DATABASE / LOCAL DATA
+# ==========================================
+*.db
+*.db-*
+/data/local-data/
+
+# ==========================================
+# BOOK DATA
+# ==========================================
+/data/books/
