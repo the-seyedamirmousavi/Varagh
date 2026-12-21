@@ -12,7 +12,10 @@ return new class extends Migration
 
     public function up(): void
     {
-        if (app()->environment('testing') && ! DB::table('books')->exists()) return;
+        // This correction targets an existing production inventory.
+        if (app()->environment('local') || (app()->environment('testing') && ! DB::table('books')->exists())) {
+            return;
+        }
         DB::transaction(function (): void {
             $books = DB::table('books')->where('origin', 'CATALOG')->where('status', 'PUBLISHED')
                 ->where('has_pdf', true)->whereIn('gutenberg_id', self::BOOKS);

@@ -39,7 +39,7 @@ class TestIdentity implements SmsSender, OidcTokenVerifier
         self::$codes[$phone] = $code;
     }
 
-    private static function keys(): array
+    public static function keys(): array
     {
         if (self::$keys === null) {
             $options = ['private_key_bits' => 2048, 'private_key_type' => OPENSSL_KEYTYPE_RSA];

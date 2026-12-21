@@ -58,7 +58,7 @@ class AppServiceProvider extends ServiceProvider
                 \Illuminate\Support\Facades\Route::get('/{hash}', [$posts,'image'])->whereUuid('id')->where('hash','[a-f0-9]{64}');
             });
         $android = \App\Http\Controllers\AndroidReleaseController::class;
-        \Illuminate\Support\Facades\Route::get('/download/varagh.apk', [$android, 'download']);
+        \Illuminate\Support\Facades\Route::get('/download/varagh.apk', [$android, 'download'])->name('site.download.apk');
         \Illuminate\Support\Facades\Route::get('/download/varagh.json', [$android, 'info']);
         \Illuminate\Support\Facades\Route::post('/v1/publish/android-release', [$android, 'publish'])
             ->middleware(['api', 'developer', 'admin', 'throttle:publish']);

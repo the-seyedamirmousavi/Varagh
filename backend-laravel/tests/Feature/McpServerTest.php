@@ -43,7 +43,7 @@ class McpServerTest extends TestCase
         $this->rpc($token, 'notifications/initialized', [], null)->assertStatus(202);
         $this->rpc($token, 'ping')->assertOk()->assertJsonPath('id', 1);
         $names = array_column($this->rpc($token, 'tools/list')->json('result.tools'), 'name');
-        $this->assertSame(['create_ai_profile', 'ai_profile_action', 'store_overview', 'list_categories', 'search_books', 'set_book_access', 'gold_views', 'usage_summary', 'request_log'], $names);
+        $this->assertSame(['create_ai_profile', 'configure_ai_profile', 'ai_profile_action', 'store_overview', 'list_categories', 'search_books', 'set_book_access', 'gold_views', 'usage_summary', 'request_log'], $names);
         $this->assertSame(-32601, $this->rpc($token, 'nonsense/method')->json('error.code'));
         $this->assertSame(-32602, $this->rpc($token, 'tools/call', ['name' => 'no_such_tool'])->json('error.code'));
         $this->get('/v1/mcp', ['Authorization' => "Bearer $token"])->assertStatus(405);

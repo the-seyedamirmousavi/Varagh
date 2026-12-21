@@ -117,14 +117,21 @@ class EngagementTest extends TestCase
     {
         $reader = $this->register();
         $name = DB::table('users')->where('id', $reader->userId)->value('username');
+        $admin = $this->registerAdmin();
+        $book = $this->publishedBook($admin, 'بوف کور', 0, self::samplePdf(2000), 0);
+        $catalogBook = \App\Models\Book::findOrFail($book['id']);
+        $catalogBook->author = 'صادق هدایت';
+        $catalogBook->refreshNormalizedKey();
+        $catalogBook->save();
         $this->postJson('/v1/library', ['bookMeta' => ['title' => 'بوف کور', 'author' => 'صادق هدایت'], 'status' => 'FINISHED', 'rating' => 5], $this->h($reader))->assertSuccessful();
+        $this->postJson('/v1/library', ['bookMeta' => ['title' => 'کتاب شخصی'], 'status' => 'FINISHED'], $this->h($reader))->assertSuccessful();
         $this->postJson('/v1/library', ['bookMeta' => ['title' => 'هنوز می‌خوانم'], 'status' => 'READING'], $this->h($reader))->assertSuccessful();
 
         $page = $this->getJson("/v1/users/$name")->assertOk()->json();
         $this->assertSame(['بوف کور'], array_column($page['finishedBooks'], 'title'));
         $this->assertSame('صادق هدایت', $page['finishedBooks'][0]['author']);
         $this->assertSame(5, $page['finishedBooks'][0]['rating']);
-        $this->assertSame(1, $page['booksFinished']);
+        $this->assertSame(2, $page['booksFinished']);
         $this->assertFalse($page['isGold']);
         $this->assertSame(0, $page['followers']);
         $this->assertSame(0, $page['readingMinutes']);

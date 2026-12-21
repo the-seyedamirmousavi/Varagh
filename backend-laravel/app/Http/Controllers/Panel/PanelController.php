@@ -8,6 +8,8 @@ use App\Models\Book;
 use App\Models\Category;
 use App\Models\Entitlement;
 use App\Models\Order;
+use App\Models\PremiumOrder;
+use App\Models\PremiumSubscription;
 use App\Models\User;
 use App\Services\Admin\AdminBookService;
 use App\Services\Admin\AdminMediaService;
@@ -556,6 +558,25 @@ class PanelController extends Controller
     }
 
     // ---------------------------------------------------------------- orders, refunds, access
+
+    public function premiumOrders(Request $request): View
+    {
+        $statuses = ['PENDING', 'PAID', 'FAILED', 'CANCELLED'];
+        $status = $request->query('status');
+        $status = in_array($status, $statuses, true) ? $status : null;
+
+        $orders = PremiumOrder::query()->when($status, fn ($query) => $query->where('status', $status))
+            ->orderByDesc('created_at')->orderByDesc('id')->paginate(25)->appends(['status' => $status]);
+
+        return view('panel.premium-orders', [
+            'orders' => $orders,
+            'status' => $status,
+            'statuses' => $statuses,
+            'buyers' => User::whereIn('id', $orders->pluck('user_id')->filter()->unique())
+                ->get(['id', 'username', 'display_name', 'email', 'phone'])->keyBy('id'),
+            'subscriptions' => PremiumSubscription::whereIn('order_id', $orders->pluck('id'))->get()->keyBy('order_id'),
+        ]);
+    }
 
     public function orders(Request $request): View
     {

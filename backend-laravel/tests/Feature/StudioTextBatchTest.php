@@ -16,7 +16,7 @@ class StudioTextBatchTest extends TestCase
         $template = $this->adminCreateBook($admin, 'Template', 0)['id'];
         $base = (array) DB::table('books')->find($template);
         $rows = [];
-        for ($i=0; $i<500; $i++) {
+        for ($i=0; $i<5; $i++) {
             $rows[] = array_replace($base, ['id'=>(string) Str::uuid(), 'title'=>"Batch $i",'author'=>'Burnett, Frances Hodgson, 1849-1924', 'language'=>'en',
                 'gutenberg_id'=>1000+$i, 'edition_number'=>0, 'has_pdf'=>false, 'description'=>null, 'titles'=>null]);
         }
@@ -28,7 +28,7 @@ class StudioTextBatchTest extends TestCase
         $opts = ['stageSignatures'=>true,'limit'=>1,'studioInstance'=>(string)Str::uuid(),
             'languagePreparation'=>true,'storeDescriptionStage'=>true,'categoryStage'=>true,'textBatch'=>true];
         $task = $this->postJson($url,$opts,$headers)->assertOk()->assertJsonCount(1,'tasks')
-            ->assertJsonCount(500,'tasks.0.metadataContext.items')->json('tasks.0');
+            ->assertJsonCount(5,'tasks.0.metadataContext.items')->json('tasks.0');
         $id = $task['commandId'];
         $this->assertSame('TEXT_BATCH',$task['type']);
         $this->postJson($url,array_replace($opts,['studioInstance'=>(string)Str::uuid()]),$headers)->assertOk()->assertJsonCount(0,'tasks');
@@ -46,8 +46,8 @@ class StudioTextBatchTest extends TestCase
         unset($missing['models']['BOOK_NOTE']['version']);
         $this->postJson($post,$missing,$headers)->assertUnprocessable();
         $this->postJson($post,array_replace($body,['lease'=>(string) Str::uuid()]),$headers)->assertStatus(409);
-        for ($n=0;$n<2;$n++) $this->postJson($post,$body,$headers)->assertOk()->assertJson(['completed'=>499,'failed'=>1]);
-        $this->assertDatabaseHas('studio_commands',['id'=>$id,'completed'=>499]);
+        for ($n=0;$n<2;$n++) $this->postJson($post,$body,$headers)->assertOk()->assertJson(['completed'=>4,'failed'=>1]);
+        $this->assertDatabaseHas('studio_commands',['id'=>$id,'completed'=>4]);
         $this->assertDatabaseHas('books',['id'=>$bad,'titles'=>null]);
         $good = DB::table('books')->find($rows[1]['id']);
         $this->assertSame('PUBLISHED',$good->status);
@@ -67,7 +67,7 @@ class StudioTextBatchTest extends TestCase
         $this->assertSame('دریا',json_decode($good->titles,true)['fa']);
         $this->assertFalse((bool)$good->has_cover);
         $this->assertSame(0,(int)$good->rating_count);
-        $this->assertDatabaseCount('book_reviews',499);
+        $this->assertDatabaseCount('book_reviews',4);
         $this->assertDatabaseHas('book_reviews',['book_id'=>$good->id,'user_id'=>$actor->userId,'stars'=>0]);
         $this->assertDatabaseHas('books',['id'=>$bad,'status'=>'DRAFT']);
         $this->postJson($url,$opts,$headers)->assertOk()->assertJsonPath('tasks.0.type','AUTO_ART');

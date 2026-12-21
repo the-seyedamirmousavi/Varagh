@@ -31,7 +31,7 @@ class RegionTest extends TestCase
         $this->getJson('/v1/region', $this->h($reader, ['X-Device-Country' => 'US']))->assertJsonPath('region', 'IR')->assertJsonPath('source', 'ACCOUNT');
     }
 
-    public function test_readers_outside_iran_see_english_titles_and_english_books_first(): void
+    public function test_readers_outside_iran_see_english_titles(): void
     {
         $admin = $this->registerAdmin();
         $persian = $this->publishedBook($admin, 'کتاب فارسی '.self::unique(''), 0, self::samplePdf(2000), 0)['id'];
@@ -41,8 +41,7 @@ class RegionTest extends TestCase
 
         $abroad = ['X-Device-Country' => 'US'];
         $items = $this->getJson('/v1/books?size=50', $abroad)->json('items');
-        $this->assertSame($both, $items[0]['id']);
-        $this->assertSame('Two Languages', $items[0]['title']);
+        $this->assertSame('Two Languages', array_column($items, 'title', 'id')[$both]);
         $this->assertSame('Two Languages', $this->getJson("/v1/books/$both", $abroad)->json('title'));
         // at home, the original title and the usual order
         $this->assertStringStartsWith('دو زبانه', $this->getJson("/v1/books/$both")->json('title'));
@@ -65,26 +64,28 @@ class RegionTest extends TestCase
         $this->assertNull(Region::fromClaims(['locale' => 'en']));
     }
 
-    public function test_default_store_list_prioritizes_persian_editions_for_iranian_mobile_accounts(): void
+    public function test_store_search_prioritizes_persian_titles_for_all_readers(): void
     {
         $admin = $this->registerAdmin();
         $reader = $this->register();
         DB::table('users')->where('id', $reader->userId)->update(['phone' => '+989120000154']);
-        $persian = $this->publishedBook($admin, 'Zulu Persian', 0, self::samplePdf(2000), 0)['id'];
-        $translated = $this->publishedBook($admin, 'Yankee English', 0, self::samplePdf(2000), 0)['id'];
-        $english = $this->publishedBook($admin, 'Alpha English', 0, self::samplePdf(2000), 0)['id'];
-        DB::table('books')->whereIn('id', [$translated, $english])->update(['language' => 'en']);
+        $persian = $this->publishedBook($admin, 'Regional Zulu Persian', 0, self::samplePdf(2000), 0)['id'];
+        $translated = $this->publishedBook($admin, 'Regional Yankee English', 0, self::samplePdf(2000), 0)['id'];
+        $english = $this->publishedBook($admin, 'Regional Alpha English', 0, self::samplePdf(2000), 0)['id'];
+        DB::table('books')->where('id', $persian)->update(['language' => 'fa']);
+        DB::table('books')->whereIn('id', [$translated, $english])->update(['language' => 'en', 'titles' => null]);
         DB::table('books')->where('id', $english)->update(['sort_order' => 1]);
         $this->post("/v1/admin/books/{$translated}/editions", [
-            'language' => 'fa', 'file' => self::file('fa.pdf', self::samplePdf(2100)),
+            'language' => 'fa', 'title' => 'ترجمهٔ فارسی', 'file' => self::file('fa.pdf', self::samplePdf(2100)),
         ], $this->h($admin, ['Accept' => 'application/json']))->assertOk();
 
         $headers = ['X-Device-Country' => 'US'];
         $authenticated = $this->h($reader, $headers);
-        $this->getJson('/v1/books?size=1&page=2', $authenticated)->assertOk()->assertJsonPath('items.0.id', $english);
-        $items = $this->getJson('/v1/books?size=2', $authenticated)->assertOk()->json('items');
+        $this->getJson('/v1/books?q=Regional&size=1&page=2', $authenticated)->assertOk()->assertJsonPath('items.0.id', $english);
+        $items = $this->getJson('/v1/books?q=Regional&size=2', $authenticated)->assertOk()->json('items');
         $this->assertEqualsCanonicalizing([$persian, $translated], array_column($items, 'id'));
-        $this->getJson('/v1/books?size=1', $headers)->assertOk()->assertJsonPath('items.0.id', $english);
-        $this->getJson('/v1/books?sort=TITLE&size=1', $authenticated)->assertOk()->assertJsonPath('items.0.id', $english);
+        $this->assertEqualsCanonicalizing([$persian, $translated],
+            array_column($this->getJson('/v1/books?q=Regional&size=2', $headers)->assertOk()->json('items'), 'id'));
+        $this->getJson('/v1/books?q=Regional&sort=TITLE&size=1', $authenticated)->assertOk()->assertJsonPath('items.0.id', $english);
     }
 }

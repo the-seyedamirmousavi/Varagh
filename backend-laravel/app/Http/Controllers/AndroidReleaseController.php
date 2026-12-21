@@ -20,7 +20,10 @@ class AndroidReleaseController
 
     public function info()
     {
-        return response()->json(['release' => self::current()])->header('Cache-Control', 'no-store');
+        return response()->json([
+            'release' => self::current(),
+            'downloadUrl' => route('site.download.apk'),
+        ])->header('Cache-Control', 'no-store');
     }
 
     public function download()

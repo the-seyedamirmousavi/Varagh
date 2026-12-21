@@ -8,7 +8,7 @@ It replaces the earlier Spring Boot server in `../backend`; the HTTP contract (p
 codes) is the same, so the Android app and `../backend/tools/import_books.py` work unchanged.
 
 - PHP 8.2+ (developed on 8.4), Laravel 12, `firebase/php-jwt`. No other runtime packages.
-- Database: **PostgreSQL** in production; SQLite for development and tests. The 85 tests pass on both.
+- Database: **PostgreSQL** in production; SQLite for development and tests.
 - Files (PDF, audio, covers) live on the server's disk under `VARAGH_STORAGE_ROOT`, never in the database.
 
 ## Run it locally
@@ -23,8 +23,20 @@ python ..\backend\tools\import_books.py --source "C:\path\to\Output" --api http:
     --email admin@varagh.local --password "a-long-admin-password" --publish 01_Some_Book,02_Other_Book
 ```
 
-Tests: `vendor/bin/phpunit` (SQLite in memory). Against PostgreSQL:
+Tests: `composer test` (SQLite in memory). Against PostgreSQL:
 `DB_CONNECTION=pgsql DB_HOST=127.0.0.1 DB_DATABASE=varagh_test DB_USERNAME=postgres vendor/bin/phpunit`.
+
+## Publishing the Android download
+
+In Varagh Studio, open **انتشار اندروید**, select the signed release APK, and click
+**انتشار روی سایت ورق**. Use a higher Android version code for each new release.
+Studio verifies the official APK signature and sends the file to its configured Varagh server.
+The website's download button and QR code always use `/download/varagh.apk` on that server.
+
+Configure the Studio developer token and deployment signing key before publishing.
+Studio reads `~/.varagh-studio/deployment/deploy-private.pem` and Laravel uses the matching
+`storage/app/deploy-public.pem`. Keep the server's storage between deployments. Use
+`/download/varagh.json` to check the current version on the site.
 
 ## Uploading books (admin API)
 

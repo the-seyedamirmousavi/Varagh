@@ -62,7 +62,7 @@ class VoiceTest extends TestCase
     public function test_recording_a_book_chapter_by_chapter_and_publishing_it(): void
     {
         $creator = $this->register();
-        $this->postJson('/v1/voices', ['title' => 'x'], $this->h($creator))->assertCreated();
+        $empty = $this->postJson('/v1/voices', ['title' => 'x'], $this->h($creator))->assertCreated()->json('id');
         $this->postJson('/v1/voices', ['title' => ''], $this->h($creator))->assertUnprocessable()->assertJsonPath('code', 'INVALID_TITLE');
         $this->postJson('/v1/voices', ['title' => 'x', 'category' => 'nope'], $this->h($creator))->assertUnprocessable()->assertJsonPath('code', 'INVALID_CATEGORY');
         $this->postJson('/v1/voices', ['title' => 'x', 'access' => 'PAID'], $this->h($creator))->assertUnprocessable()->assertJsonPath('code', 'INVALID_ACCESS');
@@ -93,7 +93,8 @@ class VoiceTest extends TestCase
         $this->assertNotNull($public['coverUrl']);
         $this->get(parse_url($public['coverUrl'], PHP_URL_PATH))->assertOk();
         $this->assertTrue((bool) DB::table('users')->where('id', $creator->userId)->value('is_public'));
-        $this->assertCount(1, $this->getJson('/v1/me/voices', $this->h($creator))->json());
+        $mine = $this->getJson('/v1/me/voices', $this->h($creator))->assertOk()->json();
+        $this->assertEqualsCanonicalizing([$empty, $work], array_column($mine, 'id'));
     }
 
     public function test_the_creator_puts_their_recordings_in_their_own_order(): void

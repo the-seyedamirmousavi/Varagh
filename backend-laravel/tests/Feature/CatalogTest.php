@@ -2,33 +2,36 @@
 
 namespace Tests\Feature;
 
+use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
 /** Anonymous browsing, visibility of unpublished books, formats per book, paging, search, authors. */
 class CatalogTest extends TestCase
 {
-    public function test_edition_sort_is_applied_before_pagination_with_or_without_a_genre(): void
+    public function test_edition_sort_is_applied_before_pagination_with_or_without_a_category(): void
     {
         $admin = $this->registerAdmin();
         $tag = self::unique('EditionOrder');
-        $older = $this->publishedBook($admin, "$tag Older edition", 'FREE', self::samplePdf(200), 0)['id'];
-        $newer = $this->publishedBook($admin, "$tag Latest edition", 'GOLD', self::samplePdf(200), 0)['id'];
-        $raw = $this->publishedBook($admin, "$tag Raw edition", 'FREE', self::samplePdf(200), 0)['id'];
-        \Illuminate\Support\Facades\DB::table('books')->where('id', $older)->update(['edition_number' => 1, 'sort_order' => 1]);
-        \Illuminate\Support\Facades\DB::table('books')->where('id', $newer)->update(['edition_number' => 4]);
-        \Illuminate\Support\Facades\DB::table('books')->where('id', $raw)->update(['edition_number' => 0, 'sort_order' => 0]);
         $category = \App\Models\Category::create(['slug' => 'edition-order', 'name_fa' => 'آزمون', 'name_en' => 'Test']);
-        \App\Models\Book::findOrFail($older)->categories()->attach($category->id);
-        \App\Models\Book::findOrFail($newer)->categories()->attach($category->id);
-        \App\Models\Book::findOrFail($raw)->categories()->attach($category->id);
+        $ordered = [];
+        foreach ([4, 1, 0] as $edition) {
+            $id = $this->publishedBook($admin, "$tag Edition $edition", 'FREE', self::samplePdf(200), 0)['id'];
+            DB::table('books')->where('id', $id)->update([
+                'edition_number' => $edition,
+                'sort_order' => null,
+                'language' => 'en',
+            ]);
+            $ordered[] = $id;
+        }
+        foreach ($ordered as $id) {
+            DB::table('book_categories')->insert(['book_id' => $id, 'category_id' => $category->id]);
+        }
 
-        foreach (['', '&category=edition-order'] as $genre) {
-            $url = "/v1/books?q=$tag&sort=EDITION_DESC&size=1$genre";
-            $this->getJson($url)->assertOk()->assertJsonPath('items.0.id', $newer);
-            $this->getJson($url.'&page=1')->assertOk()->assertJsonPath('items.0.id', $older);
-            $this->getJson($url.'&page=2')->assertOk()->assertJsonPath('items.0.id', $raw);
-            $this->getJson("/v1/books?q=$tag$genre")->assertOk()
-                ->assertJsonPath('items.0.id', $newer)->assertJsonPath('items.2.id', $raw);
+        foreach (['', '&category=edition-order'] as $filter) {
+            foreach ($ordered as $page => $id) {
+                $this->getJson("/v1/books?q=$tag&sort=EDITION_DESC&size=1&page=$page$filter")
+                    ->assertOk()->assertJsonPath('items.0.id', $id);
+            }
         }
     }
 
@@ -43,7 +46,7 @@ class CatalogTest extends TestCase
         $reader = $this->register();
         $romance = $this->publishedBook($admin, 'Romance sample', 'FREE', self::samplePdf(2048), 0);
         $other = $this->publishedBook($admin, 'History sample', 'FREE', self::samplePdf(2048), 0);
-        \Illuminate\Support\Facades\DB::table('books')->where('id', $romance['id'])->update(['gutenberg_id' => 135]);
+        DB::table('books')->where('id', $romance['id'])->update(['gutenberg_id' => 135]);
         $token = app(\App\Services\Developer\DeveloperTokenService::class)->create($admin->userId, 'genre sync', null)['token'];
         $this->postJson('/v1/publish/studio-gutenberg-categories', [
             'shelves' => [['slug' => 'pg-romance', 'fa' => 'عاشقانه', 'en' => 'Romance']],
@@ -53,7 +56,7 @@ class CatalogTest extends TestCase
         $this->getJson('/v1/books?q='.urlencode('عاشقانه'))->assertOk()->assertJsonFragment(['id' => $romance['id']]);
         $this->getJson('/v1/books?category=pg-romance')->assertOk()->assertJsonPath('items.0.id', $romance['id']);
 
-        \Illuminate\Support\Facades\DB::table('reading_sessions')->insert([
+        DB::table('reading_sessions')->insert([
             'id' => (string) \Illuminate\Support\Str::uuid(), 'user_id' => $reader->userId, 'book_id' => $romance['id'],
             'started_at' => now()->subMinutes(10), 'ended_at' => now(), 'pages_read' => 5,
         ]);

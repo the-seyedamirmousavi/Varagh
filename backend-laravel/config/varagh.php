@@ -48,7 +48,6 @@ return [
 
     // The public website (/, /books, /download): where readers get the app. The QR codes point here.
     'site' => [
-        'download_url' => (string) env('VARAGH_DOWNLOAD_URL', 'https://varagh.m-id.ir/download/varagh.apk'),
         // Optional second store (e.g. Myket); empty hides its button.
         'second_store_url' => (string) env('VARAGH_SECOND_STORE_URL', ''),
         'second_store_name' => (string) env('VARAGH_SECOND_STORE_NAME', 'مایکت'),
